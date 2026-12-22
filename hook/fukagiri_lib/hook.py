@@ -220,9 +220,11 @@ def run_check(stream, env):
     if reasons and cfg["mode"] == "fix":
         if blocks_so_far == 0:
             out["decision"] = "block"
-            out["reason"] = ("fukagiri: 文書の「確認方法」に次の問題があります。"
-                             "実行したコマンドを実行履歴から写すか、実行していないものを除いてから終えてください。\n"
-                             + "\n".join(reasons))
+            out["reason"] = ("fukagiri: 文書の「確認方法」に次の問題があります。直してから終えてください。\n"
+                             + "\n".join(reasons)
+                             + "\n- 調査したターンの文書には「確認方法」の節を置き、結論を支えた確認を書いてください。"
+                             "\n- 「確認方法」には、このターンで実行したコマンドと検索条件だけを、実行履歴から写してください。"
+                             "実行していない確認は載せないでください。")
             messages.append("fukagiri: 確認方法の問題で差し戻しました(このターン1回目)。")
             result.blocks += 1
             _record_turn(st, sid, seq, prompt_id, blocks=1, closed=False)
