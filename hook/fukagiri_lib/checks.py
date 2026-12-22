@@ -1,0 +1,84 @@
+"""文書の検査。違反の一覧を返す。"""
+
+from collections import namedtuple
+
+from . import markdown, sentences
+
+Violation = namedtuple("Violation", "rule line detail")
+
+RULE_LABELS = {
+    "newline": "改行",
+    "length": "文字数",
+    "verification_missing": "確認方法の欠落",
+    "unverified_command": "照合できないコマンド",
+}
+
+
+def _snippet(text, n=20):
+    text = text.strip()
+    return text if len(text) <= n else text[:n] + "…"
+
+
+def paragraphs(lines):
+    """本文の段落を返す。各要素は行番号の一覧。
+
+    次の行は新しい段落を始める: 本文でない行の後、リストや引用の記号で始まる行、
+    前の行が句点か行末の半角スペース2つで終わる場合。
+    """
+    kinds = markdown.classify(lines)
+    paras = []
+    cur = []
+    for i, line in enumerate(lines):
+        if kinds[i] != "text":
+            if cur:
+                paras.append(cur)
+            cur = []
+            continue
+        prefix, _ = sentences.split_prefix(line)
+        starts_new = (not cur or bool(prefix.strip())
+                      or lines[cur[-1]].rstrip().endswith("。")
+                      or lines[cur[-1]].endswith("  "))
+        if starts_new:
+            if cur:
+                paras.append(cur)
+            cur = [i]
+        else:
+            cur.append(i)
+    if cur:
+        paras.append(cur)
+    return paras
+
+
+def check_format(text, max_chars):
+    lines = text.split("\n")
+    out = []
+    kinds = markdown.classify(lines)
+    # 句点後の改行
+    for i, line in enumerate(lines):
+        if kinds[i] != "text":
+            continue
+        _, content = sentences.split_prefix(line)
+        pieces = sentences.split_sentences(content)
+        if len(pieces) > 1:
+            out.append(Violation("newline", i + 1, _snippet(pieces[1])))
+    # 1文の文字数
+    for para in paragraphs(lines):
+        joined = ""
+        starts = []
+        for idx in para:
+            _, content = sentences.split_prefix(lines[idx])
+            starts.append((len(joined), idx))
+            joined += content.strip()
+        pos = 0
+        for piece in sentences.split_sentences(joined):
+            at = joined.find(piece, pos)
+            pos = at + len(piece) if at >= 0 else pos
+            line_idx = para[0]
+            for off, idx in starts:
+                if off <= max(at, 0):
+                    line_idx = idx
+            n = sentences.count_chars(piece)
+            if n > max_chars:
+                out.append(Violation("length", line_idx + 1, "{}字: {}".format(n, _snippet(piece))))
+    out.sort(key=lambda v: (v.line, v.rule))
+    return out
