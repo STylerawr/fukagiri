@@ -82,3 +82,21 @@ def check_format(text, max_chars):
                 out.append(Violation("length", line_idx + 1, "{}字: {}".format(n, _snippet(piece))))
     out.sort(key=lambda v: (v.line, v.rule))
     return out
+
+
+def check_verification(text, records, research_turn):
+    """「確認方法」の欠落と、照合できないコマンドを返す。"""
+    from . import matching
+
+    lines = text.split("\n")
+    out = []
+    if not matching.has_verification_section(lines):
+        if research_turn:
+            out.append(Violation("verification_missing", 1, "調査したターンなのに「確認方法」の節がない"))
+        return out
+    for line_no, item in matching.unverified_items(lines, records):
+        out.append(Violation("unverified_command", line_no, "実行履歴にない: " + item))
+    return out
+
+
+BLOCKING_RULES = ("verification_missing", "unverified_command")

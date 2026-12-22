@@ -173,36 +173,92 @@ def run_check(stream, env):
     all_records = st.read(sid)
     seq = st.current_turn_seq(sid, all_records)
     records = st.turn_records(sid, prompt_id, strict_prompt=not stop_active, records=all_records)
+    blocks_so_far = st.blocks_in_turn(sid, seq, None if stop_active else prompt_id, records=all_records)
     docs = target_docs(records, project_dir, cfg)
 
     messages = ["fukagiri: " + w for w in warnings]
+    reasons = []
+    result = CheckResult()
     if docs:
         research = is_research_turn(records)
         for path in docs:
             rel = _rel(path, project_dir)
             try:
-                text, _ = _read_doc(path)
+                text, digest = _read_doc(path)
             except FileNotFoundError:
                 continue
             except (OSError, UnicodeDecodeError) as e:
                 messages.append("fukagiri: {} を読めないため飛ばしました({})".format(rel, type(e).__name__))
                 continue
+            if cfg["mode"] == "fix":
+                text, fix_msgs = _apply_fixes(path, rel, text, digest, cfg, env, result)
+                messages.extend(fix_msgs)
             violations = checks.check_format(text, cfg["max_chars"])
+            violations += checks.check_verification(text, records, research)
+            violations.sort(key=lambda v: (v.line, v.rule))
+            result.docs_checked += 1
             if violations:
+                result.docs_with_violations += 1
+                for v in violations:
+                    result.violations[v.rule] = result.violations.get(v.rule, 0) + 1
                 messages.append("fukagiri: " + _summary(rel, violations))
                 messages.extend(_detail_lines(rel, violations))
+                blocking = [v for v in violations if v.rule in checks.BLOCKING_RULES]
+                if blocking:
+                    reasons.extend(_detail_lines(rel, blocking, limit=20))
 
-    _close_turn(st, sid, seq, prompt_id)
+    out = {}
+    if reasons and cfg["mode"] == "fix":
+        if blocks_so_far == 0:
+            out["decision"] = "block"
+            out["reason"] = ("fukagiri: 文書の「確認方法」に次の問題があります。"
+                             "実行したコマンドを実行履歴から写すか、実行していないものを除いてから終えてください。\n"
+                             + "\n".join(reasons))
+            messages.append("fukagiri: 確認方法の問題で差し戻しました(このターン1回目)。")
+            result.blocks += 1
+            _record_turn(st, sid, seq, prompt_id, blocks=1, closed=False)
+        else:
+            messages.append("fukagiri: このターンは差し戻し済みのため、警告だけにします。")
+            _record_turn(st, sid, seq, prompt_id)
+    else:
+        _record_turn(st, sid, seq, prompt_id)
     try:
         st.cleanup(cfg["log_retention_days"])
     except Exception:
         pass
+    if result.docs_checked:
+        _update_stats(st, result, messages)
     if messages:
-        return {"systemMessage": "\n".join(messages)}
-    return None
+        out["systemMessage"] = "\n".join(messages)
+    return out or None
 
 
-def _close_turn(st, sid, seq, prompt_id, blocks=0, closed=True):
+class CheckResult(object):
+    def __init__(self):
+        self.docs_checked = 0
+        self.docs_with_violations = 0
+        self.violations = {}
+        self.blocks = 0
+        self.fixes_applied = {}
+        self.fixes_rejected = {}
+
+
+def _apply_fixes(path, rel, text, digest, cfg, env, result):
+    """fix モードの修正。US3 で実装する。"""
+    return text, []
+
+
+def _update_stats(st, result, messages):
+    try:
+        from . import stats
+        stats.update(st, result)
+    except ImportError:
+        pass
+    except Exception as e:
+        messages.append("fukagiri: 集計を更新できませんでした({})".format(type(e).__name__))
+
+
+def _record_turn(st, sid, seq, prompt_id, blocks=0, closed=True):
     try:
         st.append(sid, {"kind": "turn", "ts": _now(), "turn_seq": seq, "prompt_id": prompt_id,
                         "blocks": blocks, "closed": closed})
