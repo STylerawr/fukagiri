@@ -12,6 +12,7 @@ Haiku の分割は、意味を担う要素を照合してから採用する。
 ## 判断してほしいこと
 
 - **実機での確認**: この開発環境の `claude` は未ログインで、本物の Haiku を呼べなかった。受け入れ条件の実機確認は、`quickstart.md` の手順2を依頼者の環境で行う必要がある。実装と自動テストは、ここで最後まで進める。
+- **Windows ネイティブ**: v1 の対象外に決めた(2026-12-22)。README に書く。
 - **プランモードの計画**: v1 では検査しない(research.md の R5)。計画ファイルが対象フォルダの外に置かれるためである。
 
 ## Technical Context
@@ -24,7 +25,7 @@ Haiku の分割は、意味を担う要素を照合してから採用する。
 
 **Testing**: `unittest`(`python3 -m unittest discover -s tests`)
 
-**Target Platform**: Claude Code を動かす macOS と Linux。Windows は未確認とする。
+**Target Platform**: Claude Code を動かす macOS、Linux、WSL2。Windows ネイティブは v1 の対象外とし、起動されても終了コード0で終わるだけを保証する(FR-062)。
 
 **Project Type**: CLI(Claude Code の command hook)
 
