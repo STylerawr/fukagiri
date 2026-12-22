@@ -1,0 +1,9 @@
+{
+  "mode": "detect",
+  "target_dirs": ["docs/reports", "docs/plans"],
+  "max_chars": 80,
+  "trailing_spaces": true,
+  "model": "haiku",
+  "timeout_sec": 60,
+  "log_retention_days": 7
+}
