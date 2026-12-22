@@ -63,3 +63,12 @@ class DetectTest(HookTestCase):
         self.write_with_record("docs/reports/a.md", BAD)
         msg = self.check()["systemMessage"]
         self.assertIn("設定ファイル", msg)
+
+
+class DeletedDocTest(HookTestCase):
+    def test_deleted_doc_warns(self):
+        path = self.write_with_record("docs/reports/gone.md", "一。\n")
+        os.remove(path)
+        msg = self.check()["systemMessage"]
+        self.assertIn("docs/reports/gone.md", msg)
+        self.assertIn("見つからない", msg)

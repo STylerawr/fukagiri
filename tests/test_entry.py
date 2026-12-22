@@ -4,7 +4,7 @@ from helpers import HookTestCase
 
 
 class EntryTest(HookTestCase):
-    def test_inner_marker_does_nothing(self):
+    def test_us5_s3_inner_marker_does_nothing(self):
         path = self.write_doc("docs/reports/a.md", "一。二。\n")
         code, out, err = self.run_hook("record", self.tool_event("Write", {"file_path": path}),
                                        extra_env={"FUKAGIRI_INNER": "1"})

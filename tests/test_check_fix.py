@@ -91,3 +91,30 @@ class FixTest(HookTestCase):
         os.chmod(path, 0o640)
         self.check()
         self.assertEqual(os.stat(path).st_mode & 0o777, 0o640)
+
+
+class FixAtomicityTest(HookTestCase):
+    def test_exception_midway_writes_nothing(self):
+        import io
+        import json as _json
+        from unittest import mock
+        from fukagiri_lib import checks, hook
+
+        self.write_config({"mode": "fix"})
+        self.write_with_record("docs/reports/a.md", "一。二。\n")
+        self.write_with_record("docs/reports/b.md", "三。四。\n")
+        calls = {"n": 0}
+        original = checks.check_verification
+
+        def boom(*a, **k):
+            calls["n"] += 1
+            if calls["n"] == 2:
+                raise RuntimeError("midway")
+            return original(*a, **k)
+
+        stdin = io.StringIO(_json.dumps(self.stop_event()))
+        with mock.patch.object(checks, "check_verification", boom):
+            with self.assertRaises(RuntimeError):
+                hook.run_check(stdin, self.env)
+        self.assertEqual(self.read_doc("docs/reports/a.md"), "一。二。\n")
+        self.assertEqual(self.read_doc("docs/reports/b.md"), "三。四。\n")

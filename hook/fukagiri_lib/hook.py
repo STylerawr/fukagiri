@@ -179,6 +179,7 @@ def run_check(stream, env):
 
     messages = ["fukagiri: " + w for w in warnings]
     reasons = []
+    pending = []
     result = CheckResult()
     if docs:
         research = is_research_turn(records)
@@ -187,13 +188,16 @@ def run_check(stream, env):
             try:
                 text, digest = _read_doc(path)
             except FileNotFoundError:
+                messages.append("fukagiri: {} が見つからないため飛ばしました".format(rel))
                 continue
             except (OSError, UnicodeDecodeError) as e:
                 messages.append("fukagiri: {} を読めないため飛ばしました({})".format(rel, type(e).__name__))
                 continue
             if cfg["mode"] == "fix":
-                text, fix_msgs = _apply_fixes(path, rel, text, digest, cfg, env, result)
+                text, fix_msgs, fix = _apply_fixes(path, rel, text, digest, cfg, env, result)
                 messages.extend(fix_msgs)
+                if fix is not None:
+                    pending.append(fix)
             violations = checks.check_format(text, cfg["max_chars"])
             violations += checks.check_verification(text, records, research)
             violations.sort(key=lambda v: (v.line, v.rule))
@@ -207,6 +211,10 @@ def run_check(stream, env):
                 blocking = [v for v in violations if v.rule in checks.BLOCKING_RULES]
                 if blocking:
                     reasons.extend(_detail_lines(rel, blocking, limit=20))
+
+    # 修正の書き込みは、すべての文書の検査が終わってから行う
+    for fix in pending:
+        messages.extend(_commit_fix(fix, result))
 
     out = {}
     if reasons and cfg["mode"] == "fix":
@@ -286,7 +294,7 @@ def _write_if_unchanged(path, expected_digest, new_text):
 
 
 def _apply_fixes(path, rel, text, digest, cfg, env, result):
-    """fix モードの修正。(検査に使う本文, メッセージ) を返す。"""
+    """fix モードの修正案。(検査に使う本文, メッセージ, 書き込み待ちの修正) を返す。"""
     from . import fixer, splitter
 
     msgs = []
@@ -311,21 +319,32 @@ def _apply_fixes(path, rel, text, digest, cfg, env, result):
                 rel, len(res.rejected)))
         new = nl.join(lines)
     if new == text:
-        return text, msgs
-    if not _write_if_unchanged(path, digest, new):
-        msgs.append("fukagiri: {} は検査中に変更されたため、上書きしませんでした。".format(rel))
-        try:
-            current, _ = _read_doc(path)
-            return current, msgs
-        except Exception:
-            return text, msgs
-    if newline_count:
-        result.fixes_applied["newline"] = result.fixes_applied.get("newline", 0) + newline_count
-        msgs.append("fukagiri: {} の改行を{}か所直しました。".format(rel, newline_count))
-    if split_count:
-        result.fixes_applied["length"] = result.fixes_applied.get("length", 0) + split_count
-        msgs.append("fukagiri: {} の長い文を{}件分割しました。".format(rel, split_count))
-    return new, msgs
+        return text, msgs, None
+    return new, msgs, PendingFix(path, rel, digest, new, newline_count, split_count)
+
+
+class PendingFix(object):
+    def __init__(self, path, rel, digest, text, newline_count, split_count):
+        self.path = path
+        self.rel = rel
+        self.digest = digest
+        self.text = text
+        self.newline_count = newline_count
+        self.split_count = split_count
+
+
+def _commit_fix(fix, result):
+    msgs = []
+    if not _write_if_unchanged(fix.path, fix.digest, fix.text):
+        msgs.append("fukagiri: {} は検査中に変更されたため、上書きしませんでした。".format(fix.rel))
+        return msgs
+    if fix.newline_count:
+        result.fixes_applied["newline"] = result.fixes_applied.get("newline", 0) + fix.newline_count
+        msgs.append("fukagiri: {} の改行を{}か所直しました。".format(fix.rel, fix.newline_count))
+    if fix.split_count:
+        result.fixes_applied["length"] = result.fixes_applied.get("length", 0) + fix.split_count
+        msgs.append("fukagiri: {} の長い文を{}件分割しました。".format(fix.rel, fix.split_count))
+    return msgs
 
 
 def _update_stats(st, result, messages):

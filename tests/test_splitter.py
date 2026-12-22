@@ -20,7 +20,7 @@ class SplitterTest(unittest.TestCase):
     def env(self, body):
         return {"FUKAGIRI_CLAUDE_BIN": fake_claude(self.tmp, body), "PATH": os.environ.get("PATH", "")}
 
-    def test_call_arguments_and_env(self):
+    def test_us5_s3_call_arguments_and_env(self):
         log = os.path.join(self.tmp, "log.json")
         body = ("json.dump({'argv': sys.argv[1:], 'inner': os.environ.get('FUKAGIRI_INNER'),"
                 " 'cwd': os.getcwd(), 'stdin': sys.stdin.read()}, open(%r, 'w'))\n"

@@ -113,3 +113,5 @@ $ python3 .claude/hooks/fukagiri/fukagiri.py stats
 | `FUKAGIRI_CONFIG` | 設定ファイルのパス。初期値は `$CLAUDE_PROJECT_DIR/.claude/fukagiri.json` |
 | `FUKAGIRI_HOME` | ログの置き場所。初期値は `~/.claude/fukagiri`。主にテストで使う |
 | `FUKAGIRI_CLAUDE_BIN` | 呼び出す `claude` のパス。初期値は `claude`。主にテストで使う |
+| `FUKAGIRI_TEST_RAISE` | テスト専用。設定すると `check` が内部エラーを起こし、警告だけで終わることを確かめられる |
+| `FUKAGIRI_TEST_OS_NAME` | テスト専用。`nt` にすると、Windows ネイティブでの振る舞い(何もせずに終わる)を確かめられる |
