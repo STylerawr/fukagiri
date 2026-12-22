@@ -1,50 +1,88 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+# fukagiri Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. 利用者の作業を止めない(NON-NEGOTIABLE)
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+hookの故障で、利用者の Claude Code の作業を止めてはならない。
+想定外の例外、設定の破損、ログの書き込み失敗が起きたときは、警告を1行だけ出して終了コード0で終わる。
+作業を止める出力(差し戻し)を出してよいのは、検査が正常に終わって違反を見つけたときだけである。
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+理由: 検査は補助であり、本来の作業より優先してはならないため。
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### II. 機械で判定できることはスクリプトで行う
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+文字数、改行、節の有無、実行履歴との照合など、規則で判定できることはスクリプトで行う。
+AI(Haiku)の呼び出しは、文の分割のように規則で書けない作業だけに使う。
+AIを呼ぶのは `fix` モードで違反があったときだけとし、`detect` モードでは呼ばない。
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+理由: AIの呼び出しは遅く、費用がかかり、結果が毎回同じにならないため。
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+### III. AIによる修正は検証してから採用する
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+AIが返した修正は、そのまま書き込んではならない。
+数値、コード、リンク、参照番号、否定、条件、推量など、意味を担う要素が元の文と一致するかをスクリプトで確かめる。
+一致しない場合や判断できない場合は、その修正を捨てて元の文を残す。
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+理由: 読みやすさのために意味を変えることは、読む負荷を下げることにならないため。
+
+### IV. 実行していない確認を、実行したように書かせない
+
+文書の「確認方法」に載ったコマンドと検索条件は、そのターンの実行履歴と照合する。
+履歴にないものは違反として扱う。
+fukagiri 自身の文書とテストの報告も、この原則に従う。
+実機で確かめていない動作は「未確認:」と書く。
+
+理由: レビュー担当者は確認方法を再実行して結論を判断するため、架空の確認は判断を誤らせる。
+
+### V. 秘密情報をログに残さない
+
+ログと集計に書く前に、token、password、secret、APIキー、Bearer、URL内の認証情報、主要な鍵の接頭辞を `***` に置き換える。
+ログのファイルとディレクトリは、所有者だけが読み書きできる権限にする。
+セッションのログは保持期間を過ぎたら削除し、集計には件数だけを残す。
+
+理由: hookはコマンドの全文を記録するため、伏せなければ秘密情報が平文で残る。
+
+### VI. 外部ライブラリに依存しない
+
+実行時のコードは Python 標準ライブラリだけで書き、Python 3.8 以上で動かす。
+テストも標準ライブラリの `unittest` で書く。
+Claude Code の CLI(`claude`)の呼び出しは、AIによる分割に限って許す。
+
+理由: 導入する環境を選ばず、依存の更新で壊れないようにするため。
+
+### VII. テストを先に書く(NON-NEGOTIABLE)
+
+機能を実装する前に、その機能のテストを書き、失敗することを確かめる。
+その後に実装し、テストが通ることを確かめる。
+受け入れ条件は、それぞれ1つ以上のテストに対応させる。
+
+理由: 検査の誤検知と見逃しは、テストでしか継続的に防げないため。
+
+## 追加の制約
+
+- 対象は Claude Code の hook(`PostToolUse`、`PostToolUseFailure`、`Stop`)である。
+- 検査の対象は `docs/reports/` と `docs/plans/` の `.md` のうち、そのターンで書いたファイルに限る。
+- チャットの返答は検査しない。
+- 初期のモードは `detect` とし、ファイルを変更せず、差し戻さない。
+- 差し戻しは1ターンに1回までとする。
+- ドキュメント、仕様、計画は日本語で書く。
+- hookの入力項目と登録方法は、Claude Code の公式ドキュメントの最新版に合わせる。
+
+## 開発の進め方
+
+- GitHub Spec Kit の手順(constitution、specify、clarify、plan、tasks、analyze、implement、converge)で進める。
+- specify の後と plan の後に、依頼者のレビューを受ける。
+- 作業はブランチで行い、Pull Request にする。マージは依頼者が判断する。
+- Pull Request には、実行したテストのコマンドと結果を載せる。
+- 模擬入力のテストと、実際の Claude Code での確認は、区別して報告する。
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+この constitution は、ほかの開発上の慣習より優先する。
+変更するときは、変更理由と影響を Pull Request に書き、依頼者の承認を受ける。
+版番号はセマンティックバージョニングに従う。
+原則の削除や意味の変更は MAJOR、原則や節の追加は MINOR、表現の修正は PATCH とする。
+plan と analyze では、この constitution への適合を確認する。
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Version**: 1.0.0 | **Ratified**: 2026-12-22 | **Last Amended**: 2026-12-22
