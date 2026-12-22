@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import tempfile
 
 from . import checks, config, matching, redact, store
 
@@ -243,9 +244,88 @@ class CheckResult(object):
         self.fixes_rejected = {}
 
 
+def _long_single_lines(lines, max_chars):
+    """1行で完結し、上限を超える文の (行番号, 本文) を返す。"""
+    from . import sentences
+    out = []
+    for para in checks.paragraphs(lines):
+        if len(para) != 1:
+            continue
+        idx = para[0]
+        _, content = sentences.split_prefix(lines[idx])
+        body = content.strip()
+        if len(sentences.split_sentences(body)) != 1:
+            continue
+        if sentences.count_chars(body) > max_chars:
+            out.append((idx, body))
+    return out
+
+
+def _write_if_unchanged(path, expected_digest, new_text):
+    with open(path, "rb") as f:
+        current = hashlib.sha256(f.read()).hexdigest()
+    if current != expected_digest:
+        return False
+    mode = os.stat(path).st_mode & 0o7777
+    d = os.path.dirname(path)
+    fd, tmp = tempfile.mkstemp(prefix=".fukagiri-", dir=d)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(new_text.encode("utf-8"))
+        os.chmod(tmp, mode)
+        with open(path, "rb") as f:
+            if hashlib.sha256(f.read()).hexdigest() != expected_digest:
+                os.remove(tmp)
+                return False
+        os.replace(tmp, path)
+    except Exception:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
+    return True
+
+
 def _apply_fixes(path, rel, text, digest, cfg, env, result):
-    """fix モードの修正。US3 で実装する。"""
-    return text, []
+    """fix モードの修正。(検査に使う本文, メッセージ) を返す。"""
+    from . import fixer, splitter
+
+    msgs = []
+    ts = cfg["trailing_spaces"]
+    newline_count = sum(1 for v in checks.check_format(text, 10 ** 9) if v.rule == "newline")
+    new = fixer.fix_newlines(text, ts)
+    nl = "\r\n" if "\r\n" in new else "\n"
+    lines = new.split(nl)
+    long_items = _long_single_lines(lines, cfg["max_chars"])
+    split_count = 0
+    if long_items:
+        res = splitter.split_long_sentences([b for _, b in long_items], cfg, env)
+        if res.error:
+            msgs.append("fukagiri: {} の長い文を分割できませんでした({})。改行の修正は残します。".format(rel, res.error))
+        for n in sorted(res.accepted, reverse=True):
+            idx = long_items[n][0]
+            lines[idx:idx + 1] = fixer.replace_line(lines, idx, res.accepted[n], ts)
+            split_count += 1
+        if res.rejected:
+            result.fixes_rejected["length"] = result.fixes_rejected.get("length", 0) + len(res.rejected)
+            msgs.append("fukagiri: {} の分割{}件は、意味が変わった可能性があるため捨てました。".format(
+                rel, len(res.rejected)))
+        new = nl.join(lines)
+    if new == text:
+        return text, msgs
+    if not _write_if_unchanged(path, digest, new):
+        msgs.append("fukagiri: {} は検査中に変更されたため、上書きしませんでした。".format(rel))
+        try:
+            current, _ = _read_doc(path)
+            return current, msgs
+        except Exception:
+            return text, msgs
+    if newline_count:
+        result.fixes_applied["newline"] = result.fixes_applied.get("newline", 0) + newline_count
+        msgs.append("fukagiri: {} の改行を{}か所直しました。".format(rel, newline_count))
+    if split_count:
+        result.fixes_applied["length"] = result.fixes_applied.get("length", 0) + split_count
+        msgs.append("fukagiri: {} の長い文を{}件分割しました。".format(rel, split_count))
+    return new, msgs
 
 
 def _update_stats(st, result, messages):
