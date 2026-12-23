@@ -1,0 +1,375 @@
+"""record / check / stats の処理本体。"""
+
+import hashlib
+import json
+import os
+import tempfile
+
+from . import checks, config, matching, redact, store
+
+TOOLS = ("Bash", "Grep", "Glob", "Read", "Write", "Edit")
+RESEARCH_TOOLS = ("Bash", "Grep", "Glob", "Read")
+WRITE_TOOLS = ("Write", "Edit")
+
+
+def _read_input(stream):
+    raw = stream.read()
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise ValueError("hook input is not an object")
+    return data
+
+
+def _project_dir(data, env):
+    return env.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or os.getcwd()
+
+
+def _abs(path, cwd):
+    if not path:
+        return None
+    path = os.path.expanduser(str(path))
+    if not os.path.isabs(path):
+        path = os.path.join(cwd or os.getcwd(), path)
+    return os.path.normpath(path)
+
+
+# --- record ---------------------------------------------------------------------
+
+
+def make_exec_record(data, turn_seq):
+    tool = data.get("tool_name")
+    ti = data.get("tool_input") or {}
+    if not isinstance(ti, dict):
+        ti = {}
+    cwd = data.get("cwd") or ""
+    rec = {
+        "kind": "exec",
+        "ts": _now(),
+        "prompt_id": data.get("prompt_id"),
+        "turn_seq": turn_seq,
+        "tool": tool,
+        "ok": data.get("hook_event_name") != "PostToolUseFailure",
+        "cwd": cwd,
+        "agent_id": data.get("agent_id"),
+    }
+    if tool == "Bash":
+        cmd = ti.get("command") or ""
+        rec["command"] = redact.redact(cmd)
+        rec["digests"] = matching.command_digests(cmd)
+    elif tool in ("Grep", "Glob"):
+        pattern = ti.get("pattern")
+        path = ti.get("path")
+        rec["pattern"] = redact.redact(pattern)
+        rec["path"] = redact.redact(path)
+        if tool == "Grep":
+            rec["glob"] = redact.redact(ti.get("glob"))
+            rec["type"] = ti.get("type")
+            filters = [f for f in (ti.get("glob"), ti.get("type")) if f] or [None]
+        else:
+            filters = [None]
+        digests = [matching.search_digest(tool, pattern, path, f, cwd) for f in filters]
+        rec["digests"] = digests
+    elif tool in ("Read", "Write", "Edit"):
+        rec["file_path"] = _abs(ti.get("file_path"), cwd)
+    return rec
+
+
+def _now():
+    import datetime
+    return datetime.datetime.utcnow().replace(microsecond=0).isoformat() + "Z"
+
+
+def run_record(stream, env):
+    try:
+        data = _read_input(stream)
+    except Exception as e:
+        raise RecordInputError(type(e).__name__)
+    if data.get("tool_name") not in TOOLS:
+        return
+    st = store.Store(env)
+    sid = data.get("session_id")
+    seq = st.current_turn_seq(sid)
+    st.append(sid, make_exec_record(data, seq))
+
+
+class RecordInputError(Exception):
+    pass
+
+
+# --- check ----------------------------------------------------------------------
+
+
+def _under(path, base):
+    try:
+        path = os.path.realpath(path)
+        base = os.path.realpath(base)
+        return os.path.commonpath([path, base]) == base
+    except ValueError:
+        return False
+
+
+def target_docs(records, project_dir, cfg):
+    seen = []
+    for r in records:
+        if r.get("tool") not in WRITE_TOOLS:
+            continue
+        path = r.get("file_path")
+        if not path or not path.endswith(".md") or path in seen:
+            continue
+        for d in cfg["target_dirs"]:
+            if _under(path, os.path.join(project_dir, d)):
+                seen.append(path)
+                break
+    return seen
+
+
+def is_research_turn(records):
+    return any(r.get("tool") in RESEARCH_TOOLS for r in records)
+
+
+def _rel(path, project_dir):
+    try:
+        return os.path.relpath(path, project_dir)
+    except ValueError:
+        return path
+
+
+def _read_doc(path):
+    with open(path, "rb") as f:
+        raw = f.read()
+    text = raw.decode("utf-8")
+    return text, hashlib.sha256(raw).hexdigest()
+
+
+def _summary(rel, violations):
+    counts = {}
+    for v in violations:
+        counts[v.rule] = counts.get(v.rule, 0) + 1
+    parts = ["{}{}".format(checks.RULE_LABELS[k], counts[k]) for k in checks.RULE_LABELS if k in counts]
+    return "{} に違反{}件({})".format(rel, len(violations), "、".join(parts))
+
+
+def _detail_lines(rel, violations, limit=10):
+    out = []
+    for v in violations[:limit]:
+        out.append("- {}:{} {}: {}".format(rel, v.line, checks.RULE_LABELS[v.rule], v.detail))
+    if len(violations) > limit:
+        out.append("- ほか{}件".format(len(violations) - limit))
+    return out
+
+
+def run_check(stream, env):
+    if env.get("FUKAGIRI_TEST_RAISE"):
+        raise RuntimeError("test")
+    try:
+        data = _read_input(stream)
+    except Exception as e:
+        return {"systemMessage": "fukagiri: hook の入力を読めないため検査を省きました({})".format(type(e).__name__)}
+    project_dir = _project_dir(data, env)
+    cfg, warnings = config.load_config(project_dir, env)
+    st = store.Store(env)
+    sid = data.get("session_id")
+    prompt_id = data.get("prompt_id")
+    stop_active = bool(data.get("stop_hook_active"))
+    all_records = st.read(sid)
+    seq = st.current_turn_seq(sid, all_records)
+    records = st.turn_records(sid, prompt_id, strict_prompt=not stop_active, records=all_records)
+    blocks_so_far = st.blocks_in_turn(sid, seq, None if stop_active else prompt_id, records=all_records)
+    docs = target_docs(records, project_dir, cfg)
+
+    messages = ["fukagiri: " + w for w in warnings]
+    reasons = []
+    pending = []
+    result = CheckResult()
+    if docs:
+        research = is_research_turn(records)
+        for path in docs:
+            rel = _rel(path, project_dir)
+            try:
+                text, digest = _read_doc(path)
+            except FileNotFoundError:
+                messages.append("fukagiri: {} が見つからないため飛ばしました".format(rel))
+                continue
+            except (OSError, UnicodeDecodeError) as e:
+                messages.append("fukagiri: {} を読めないため飛ばしました({})".format(rel, type(e).__name__))
+                continue
+            if cfg["mode"] == "fix":
+                text, fix_msgs, fix = _apply_fixes(path, rel, text, digest, cfg, env, result)
+                messages.extend(fix_msgs)
+                if fix is not None:
+                    pending.append(fix)
+            violations = checks.check_format(text, cfg["max_chars"])
+            violations += checks.check_verification(text, records, research)
+            violations.sort(key=lambda v: (v.line, v.rule))
+            result.docs_checked += 1
+            if violations:
+                result.docs_with_violations += 1
+                for v in violations:
+                    result.violations[v.rule] = result.violations.get(v.rule, 0) + 1
+                messages.append("fukagiri: " + _summary(rel, violations))
+                messages.extend(_detail_lines(rel, violations))
+                blocking = [v for v in violations if v.rule in checks.BLOCKING_RULES]
+                if blocking:
+                    reasons.extend(_detail_lines(rel, blocking, limit=20))
+
+    # 修正の書き込みは、すべての文書の検査が終わってから行う
+    for fix in pending:
+        messages.extend(_commit_fix(fix, result))
+
+    out = {}
+    if reasons and cfg["mode"] == "fix":
+        if blocks_so_far == 0:
+            out["decision"] = "block"
+            out["reason"] = ("fukagiri: 文書の「確認方法」に次の問題があります。直してから終えてください。\n"
+                             + "\n".join(reasons)
+                             + "\n- 調査したターンの文書には「確認方法」の節を置き、結論を支えた確認を書いてください。"
+                             "\n- 「確認方法」には、このターンで実行したコマンドと検索条件だけを、実行履歴から写してください。"
+                             "実行していない確認は載せないでください。")
+            messages.append("fukagiri: 確認方法の問題で差し戻しました(このターン1回目)。")
+            result.blocks += 1
+            _record_turn(st, sid, seq, prompt_id, blocks=1, closed=False)
+        else:
+            messages.append("fukagiri: このターンは差し戻し済みのため、警告だけにします。")
+            _record_turn(st, sid, seq, prompt_id)
+    else:
+        _record_turn(st, sid, seq, prompt_id)
+    try:
+        st.cleanup(cfg["log_retention_days"])
+    except Exception:
+        pass
+    if result.docs_checked:
+        _update_stats(st, result, messages)
+    if messages:
+        out["systemMessage"] = "\n".join(messages)
+    return out or None
+
+
+class CheckResult(object):
+    def __init__(self):
+        self.docs_checked = 0
+        self.docs_with_violations = 0
+        self.violations = {}
+        self.blocks = 0
+        self.fixes_applied = {}
+        self.fixes_rejected = {}
+
+
+def _long_single_lines(lines, max_chars):
+    """1行で完結し、上限を超える文の (行番号, 本文) を返す。"""
+    from . import sentences
+    out = []
+    for para in checks.paragraphs(lines):
+        if len(para) != 1:
+            continue
+        idx = para[0]
+        _, content = sentences.split_prefix(lines[idx])
+        body = content.strip()
+        if len(sentences.split_sentences(body)) != 1:
+            continue
+        if sentences.count_chars(body) > max_chars:
+            out.append((idx, body))
+    return out
+
+
+def _write_if_unchanged(path, expected_digest, new_text):
+    with open(path, "rb") as f:
+        current = hashlib.sha256(f.read()).hexdigest()
+    if current != expected_digest:
+        return False
+    mode = os.stat(path).st_mode & 0o7777
+    d = os.path.dirname(path)
+    fd, tmp = tempfile.mkstemp(prefix=".fukagiri-", dir=d)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(new_text.encode("utf-8"))
+        os.chmod(tmp, mode)
+        with open(path, "rb") as f:
+            if hashlib.sha256(f.read()).hexdigest() != expected_digest:
+                os.remove(tmp)
+                return False
+        os.replace(tmp, path)
+    except Exception:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
+    return True
+
+
+def _apply_fixes(path, rel, text, digest, cfg, env, result):
+    """fix モードの修正案。(検査に使う本文, メッセージ, 書き込み待ちの修正) を返す。"""
+    from . import fixer, splitter
+
+    msgs = []
+    ts = cfg["trailing_spaces"]
+    newline_count = sum(1 for v in checks.check_format(text, 10 ** 9) if v.rule == "newline")
+    new = fixer.fix_newlines(text, ts)
+    nl = "\r\n" if "\r\n" in new else "\n"
+    lines = new.split(nl)
+    long_items = _long_single_lines(lines, cfg["max_chars"])
+    split_count = 0
+    if long_items:
+        res = splitter.split_long_sentences([b for _, b in long_items], cfg, env)
+        if res.error:
+            msgs.append("fukagiri: {} の長い文を分割できませんでした({})。改行の修正は残します。".format(rel, res.error))
+        for n in sorted(res.accepted, reverse=True):
+            idx = long_items[n][0]
+            lines[idx:idx + 1] = fixer.replace_line(lines, idx, res.accepted[n], ts)
+            split_count += 1
+        if res.rejected:
+            result.fixes_rejected["length"] = result.fixes_rejected.get("length", 0) + len(res.rejected)
+            msgs.append("fukagiri: {} の分割{}件は、意味が変わった可能性があるため捨てました。".format(
+                rel, len(res.rejected)))
+        new = nl.join(lines)
+    if new == text:
+        return text, msgs, None
+    return new, msgs, PendingFix(path, rel, digest, new, newline_count, split_count)
+
+
+class PendingFix(object):
+    def __init__(self, path, rel, digest, text, newline_count, split_count):
+        self.path = path
+        self.rel = rel
+        self.digest = digest
+        self.text = text
+        self.newline_count = newline_count
+        self.split_count = split_count
+
+
+def _commit_fix(fix, result):
+    msgs = []
+    if not _write_if_unchanged(fix.path, fix.digest, fix.text):
+        msgs.append("fukagiri: {} は検査中に変更されたため、上書きしませんでした。".format(fix.rel))
+        return msgs
+    if fix.newline_count:
+        result.fixes_applied["newline"] = result.fixes_applied.get("newline", 0) + fix.newline_count
+        msgs.append("fukagiri: {} の改行を{}か所直しました。".format(fix.rel, fix.newline_count))
+    if fix.split_count:
+        result.fixes_applied["length"] = result.fixes_applied.get("length", 0) + fix.split_count
+        msgs.append("fukagiri: {} の長い文を{}件分割しました。".format(fix.rel, fix.split_count))
+    return msgs
+
+
+def _update_stats(st, result, messages):
+    try:
+        from . import stats
+        stats.update(st, result)
+    except ImportError:
+        pass
+    except Exception as e:
+        messages.append("fukagiri: 集計を更新できませんでした({})".format(type(e).__name__))
+
+
+def _record_turn(st, sid, seq, prompt_id, blocks=0, closed=True):
+    try:
+        st.append(sid, {"kind": "turn", "ts": _now(), "turn_seq": seq, "prompt_id": prompt_id,
+                        "blocks": blocks, "closed": closed})
+    except OSError:
+        pass
+
+
+# --- stats ----------------------------------------------------------------------
+
+
+def run_stats(out, env):
+    from . import stats
+    out.write(stats.render(stats.load(store.Store(env))))

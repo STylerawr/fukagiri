@@ -1,0 +1,84 @@
+"""句点後の改行をスクリプトで直す。2回実行しても結果は変わらない。"""
+
+import re
+
+from . import markdown, sentences
+
+_MARKER = re.compile(r"[-*+]|\d+[.)]")
+
+
+def continuation_prefix(prefix):
+    """リストの記号を同じ幅の空白に置き換え、引用の記号は残す。"""
+    return _MARKER.sub(lambda m: " " * len(m.group()), prefix)
+
+
+def _has_marker(prefix):
+    return bool(_MARKER.search(prefix))
+
+
+def _quote_depth(prefix):
+    return prefix.count(">")
+
+
+def _split_text(text):
+    nl = "\r\n" if "\r\n" in text else "\n"
+    return text.split(nl), nl
+
+
+def fix_newlines(text, trailing_spaces):
+    lines, nl = _split_text(text)
+    kinds = markdown.classify(lines)
+    hard = "  " if trailing_spaces else ""
+    out = []
+    for i, line in enumerate(lines):
+        if kinds[i] != "text":
+            out.append(line)
+            continue
+        prefix, content = sentences.split_prefix(line)
+        body = content.rstrip()
+        tail = content[len(body):]
+        pieces = sentences.split_sentences(body)
+        if len(pieces) <= 1:
+            out.append(line)
+            continue
+        cont = continuation_prefix(prefix)
+        for n, piece in enumerate(pieces):
+            head = prefix if n == 0 else cont
+            if n < len(pieces) - 1:
+                out.append(head + piece + hard)
+            else:
+                out.append(head + piece + tail)
+    if trailing_spaces:
+        out = _add_soft_breaks(out)
+    return nl.join(out)
+
+
+def _add_soft_breaks(lines):
+    kinds = markdown.classify(lines)
+    out = list(lines)
+    for i in range(len(lines) - 1):
+        if kinds[i] != "text" or kinds[i + 1] != "text":
+            continue
+        line = lines[i]
+        if not line.rstrip().endswith("。") or line.endswith("  "):
+            continue
+        p1, _ = sentences.split_prefix(line)
+        p2, _ = sentences.split_prefix(lines[i + 1])
+        if _has_marker(p2) or _quote_depth(p1) != _quote_depth(p2):
+            continue
+        out[i] = line.rstrip() + "  "
+    return out
+
+
+def replace_line(lines, idx, pieces, trailing_spaces):
+    """idx 行の本文を、分割した文に置き換えた行の一覧を返す。"""
+    prefix, content = sentences.split_prefix(lines[idx])
+    body = content.rstrip()
+    tail = content[len(body):]
+    cont = continuation_prefix(prefix)
+    hard = "  " if trailing_spaces else ""
+    new = []
+    for n, piece in enumerate(pieces):
+        head = prefix if n == 0 else cont
+        new.append(head + piece + (hard if n < len(pieces) - 1 else tail))
+    return new
