@@ -178,66 +178,78 @@ def run_check(stream, env):
     docs = target_docs(records, project_dir, cfg)
 
     messages = ["fukagiri: " + w for w in warnings]
+    research = is_research_turn(records)
+
+    # 1回目: 文書を読み、「確認方法」を照合する。照合は整形の影響を受けない。
+    loaded = []
     reasons = []
-    pending = []
+    for path in docs:
+        rel = _rel(path, project_dir)
+        try:
+            text, digest = _read_doc(path)
+        except FileNotFoundError:
+            messages.append("fukagiri: {} が見つからないため飛ばしました".format(rel))
+            continue
+        except (OSError, UnicodeDecodeError) as e:
+            messages.append("fukagiri: {} を読めないため飛ばしました({})".format(rel, type(e).__name__))
+            continue
+        verification = checks.check_verification(text, records, research)
+        blocking = [v for v in verification if v.rule in checks.BLOCKING_RULES]
+        if blocking:
+            reasons.extend(_detail_lines(rel, blocking, limit=20))
+        loaded.append((path, rel, text, digest, verification))
+
+    will_block = bool(reasons) and cfg["mode"] == "fix" and blocks_so_far == 0
+
+    # 2回目: 整形の修正と形式の検査。差し戻す Stop では整形を書き込まない。
     result = CheckResult()
-    if docs:
-        research = is_research_turn(records)
-        for path in docs:
-            rel = _rel(path, project_dir)
-            try:
-                text, digest = _read_doc(path)
-            except FileNotFoundError:
-                messages.append("fukagiri: {} が見つからないため飛ばしました".format(rel))
-                continue
-            except (OSError, UnicodeDecodeError) as e:
-                messages.append("fukagiri: {} を読めないため飛ばしました({})".format(rel, type(e).__name__))
-                continue
-            if cfg["mode"] == "fix":
-                text, fix_msgs, fix = _apply_fixes(path, rel, text, digest, cfg, env, result)
-                messages.extend(fix_msgs)
-                if fix is not None:
-                    pending.append(fix)
-            violations = checks.check_format(text, cfg["max_chars"])
-            violations += checks.check_verification(text, records, research)
-            violations.sort(key=lambda v: (v.line, v.rule))
-            result.docs_checked += 1
-            if violations:
-                result.docs_with_violations += 1
-                for v in violations:
-                    result.violations[v.rule] = result.violations.get(v.rule, 0) + 1
-                messages.append("fukagiri: " + _summary(rel, violations))
-                messages.extend(_detail_lines(rel, violations))
-                blocking = [v for v in violations if v.rule in checks.BLOCKING_RULES]
-                if blocking:
-                    reasons.extend(_detail_lines(rel, blocking, limit=20))
+    pending = []
+    for path, rel, text, digest, verification in loaded:
+        if cfg["mode"] == "fix" and not will_block:
+            text, fix_msgs, fix = _apply_fixes(path, rel, text, digest, cfg, env, result)
+            messages.extend(fix_msgs)
+            if fix is not None:
+                pending.append(fix)
+        violations = checks.check_format(text, cfg["max_chars"]) + verification
+        violations.sort(key=lambda v: (v.line, v.rule))
+        result.docs_checked += 1
+        if violations:
+            result.docs_with_violations += 1
+            for v in violations:
+                result.violations[v.rule] = result.violations.get(v.rule, 0) + 1
+            messages.append("fukagiri: " + _summary(rel, violations))
+            messages.extend(_detail_lines(rel, violations))
 
     # 修正の書き込みは、すべての文書の検査が終わってから行う
     for fix in pending:
         messages.extend(_commit_fix(fix, result))
 
     out = {}
-    if reasons and cfg["mode"] == "fix":
-        if blocks_so_far == 0:
-            out["decision"] = "block"
-            out["reason"] = ("fukagiri: 文書の「確認方法」に次の問題があります。直してから終えてください。\n"
-                             + "\n".join(reasons)
-                             + "\n- 調査したターンの文書には「確認方法」の節を置き、結論を支えた確認を書いてください。"
-                             "\n- 「確認方法」には、このターンで実行したコマンドと検索条件だけを、実行履歴から写してください。"
-                             "実行していない確認は載せないでください。")
-            messages.append("fukagiri: 確認方法の問題で差し戻しました(このターン1回目)。")
-            result.blocks += 1
-            _record_turn(st, sid, seq, prompt_id, blocks=1, closed=False)
-        else:
-            messages.append("fukagiri: このターンは差し戻し済みのため、警告だけにします。")
-            _record_turn(st, sid, seq, prompt_id)
+    if will_block:
+        out["decision"] = "block"
+        out["reason"] = ("fukagiri: 文書の「確認方法」に次の問題があります。直してから終えてください。\n"
+                         + "\n".join(reasons)
+                         + "\n- 調査したターンの文書には「確認方法」の節を置き、結論を支えた確認を書いてください。"
+                         "\n- 「確認方法」には、このターンで実行したコマンドと検索条件だけを、実行履歴から写してください。"
+                         "実行していない確認は載せないでください。")
+        messages.append("fukagiri: 確認方法の問題で差し戻しました(このターン1回目)。")
+        if cfg["mode"] == "fix":
+            messages.append("fukagiri: 改行などの整形は、ターンの終わりに行います。")
+        # 文書の集計は、ターンを閉じる Stop で1回だけ数える
+        result.docs_checked = 0
+        result.docs_with_violations = 0
+        result.violations = {}
+        result.blocks += 1
+        _record_turn(st, sid, seq, prompt_id, blocks=1, closed=False)
     else:
+        if reasons and cfg["mode"] == "fix":
+            messages.append("fukagiri: このターンは差し戻し済みのため、警告だけにします。")
         _record_turn(st, sid, seq, prompt_id)
     try:
         st.cleanup(cfg["log_retention_days"])
     except Exception:
         pass
-    if result.docs_checked:
+    if result.docs_checked or result.blocks:
         _update_stats(st, result, messages)
     if messages:
         out["systemMessage"] = "\n".join(messages)
@@ -301,8 +313,7 @@ def _apply_fixes(path, rel, text, digest, cfg, env, result):
 
     msgs = []
     ts = cfg["trailing_spaces"]
-    newline_count = sum(1 for v in checks.check_format(text, 10 ** 9) if v.rule == "newline")
-    new = fixer.fix_newlines(text, ts)
+    new, newline_count, space_count = fixer.fix_newlines_counted(text, ts)
     nl = "\r\n" if "\r\n" in new else "\n"
     lines = new.split(nl)
     long_items = _long_single_lines(lines, cfg["max_chars"])
@@ -322,11 +333,12 @@ def _apply_fixes(path, rel, text, digest, cfg, env, result):
         new = nl.join(lines)
     if new == text:
         return text, msgs, None
-    return new, msgs, PendingFix(path, rel, digest, new, newline_count, split_count)
+    return new, msgs, PendingFix(path, rel, digest, new, newline_count, split_count, space_count)
 
 
 class PendingFix(object):
-    def __init__(self, path, rel, digest, text, newline_count, split_count):
+    def __init__(self, path, rel, digest, text, newline_count, split_count, space_count=0):
+        self.space_count = space_count
         self.path = path
         self.rel = rel
         self.digest = digest
@@ -343,6 +355,11 @@ def _commit_fix(fix, result):
     if fix.newline_count:
         result.fixes_applied["newline"] = result.fixes_applied.get("newline", 0) + fix.newline_count
         msgs.append("fukagiri: {} の改行を{}か所直しました。".format(fix.rel, fix.newline_count))
+    if fix.space_count:
+        result.fixes_applied["trailing_spaces"] = (result.fixes_applied.get("trailing_spaces", 0)
+                                                   + fix.space_count)
+        msgs.append("fukagiri: {} の行末に半角スペース2つを{}か所足しました(改行として表示するため)。".format(
+            fix.rel, fix.space_count))
     if fix.split_count:
         result.fixes_applied["length"] = result.fixes_applied.get("length", 0) + fix.split_count
         msgs.append("fukagiri: {} の長い文を{}件分割しました。".format(fix.rel, fix.split_count))

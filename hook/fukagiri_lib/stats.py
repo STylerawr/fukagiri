@@ -5,6 +5,8 @@ import os
 
 from .checks import RULE_LABELS
 
+FIX_KEYS = ("newline", "length", "trailing_spaces")
+
 EMPTY = {
     "version": 1,
     "docs_checked": 0,
@@ -35,13 +37,14 @@ def load(st):
     for key in ("violations", "fixes_applied", "fixes_rejected"):
         val = loaded.get(key)
         if isinstance(val, dict):
-            data[key] = {k: v for k, v in val.items() if k in RULE_LABELS and isinstance(v, int)}
+            data[key] = {k: v for k, v in val.items()
+                         if (k in RULE_LABELS or k in FIX_KEYS) and isinstance(v, int)}
     return data
 
 
 def _add(d, other):
     for k, v in other.items():
-        if k in RULE_LABELS:
+        if k in RULE_LABELS or k in FIX_KEYS:
             d[k] = d.get(k, 0) + int(v)
 
 
@@ -77,6 +80,7 @@ def render(data):
     lines.append("差し戻し: {}回".format(data["blocks"]))
     if data["fixes_applied"] or data["fixes_rejected"]:
         lines.append("改行の修正: {}件".format(data["fixes_applied"].get("newline", 0)))
+        lines.append("行末スペースの追加: {}件".format(data["fixes_applied"].get("trailing_spaces", 0)))
         lines.append("文の分割: {}件(捨てた分割 {}件)".format(
             data["fixes_applied"].get("length", 0), data["fixes_rejected"].get("length", 0)))
     return "\n".join(lines) + "\n"

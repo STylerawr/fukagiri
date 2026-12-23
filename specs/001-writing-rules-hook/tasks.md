@@ -115,7 +115,7 @@ description: "Task list for fukagiri v1"
 - [X] T043 [P] [US5] `tests/test_examples.py` に、例のファイルが JSON として読め、登録例のコマンドが入口を指すことのテストを書く
 - [X] T044 [US5] `README.md` に、導入手順、設定項目、モードの違い、対象環境(Windows ネイティブは対象外)、実機で未確認の事項を書く(FR-003、FR-062)
 - [X] T045 [US5] quickstart.md の手順1を実行し、結果を残す
-- [ ] T046 [US5] quickstart.md の手順2(実機)を、実行できたかどうかとともに報告する。この環境では `claude` が未ログインのため、実行できない見込みである
+- [X] T046 [US5] quickstart.md の手順2(実機)を、実行できたかどうかとともに報告する。依頼者の WSL2 環境で 2026-12-23 に実行した
 
 ---
 
@@ -153,3 +153,10 @@ Phase 2 の実装: T010〜T014 も並行できる。
 - [X] T052 US5 の受け入れシナリオ3(再帰の防止)に対応するテストに `us5_` の印を付ける per quickstart 手順1、US5/AC3 (partial)
 - [X] T053 テスト専用の環境変数 `FUKAGIRI_TEST_RAISE` と `FUKAGIRI_TEST_OS_NAME` を contracts に書く per plan: テストの方針 (unrequested)
 - [X] T054 spec の Edge Cases「照合は置き換え前の値で、そのプロセスの中だけで行う」を、data-model の digest の設計に合わせて直す per data-model ExecRecord.digest (contradicts)
+
+## Phase 10: 実機確認の指摘(2026-12-23)
+
+- [X] T055 行末スペースだけの修正も通知し、集計の `fixes_applied.trailing_spaces` に残す per 実機確認 問題1 (partial)
+- [X] T056 0件の `grep` の説明を、実機の結果(`PostToolUse`、`ok: true`)に合わせて直す per 実機確認 問題2 (contradicts)
+- [X] T057 文書の集計を、ターンを閉じる Stop で1回だけ数える per FR-090、実機確認 問題3 (contradicts)
+- [X] T058 差し戻す Stop では整形を書き込まず、Haiku も呼ばない per 実機確認 問題4 (partial)
