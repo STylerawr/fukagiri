@@ -26,7 +26,13 @@ def _split_text(text):
 
 
 def fix_newlines(text, trailing_spaces):
+    return fix_newlines_counted(text, trailing_spaces)[0]
+
+
+def fix_newlines_counted(text, trailing_spaces):
+    """(直した本文, 句点で分けた行の数, 行末に半角スペースを足した行の数) を返す。"""
     lines, nl = _split_text(text)
+    split_lines = 0
     kinds = markdown.classify(lines)
     hard = "  " if trailing_spaces else ""
     out = []
@@ -42,20 +48,23 @@ def fix_newlines(text, trailing_spaces):
             out.append(line)
             continue
         cont = continuation_prefix(prefix)
+        split_lines += 1
         for n, piece in enumerate(pieces):
             head = prefix if n == 0 else cont
             if n < len(pieces) - 1:
                 out.append(head + piece + hard)
             else:
                 out.append(head + piece + tail)
+    added = 0
     if trailing_spaces:
-        out = _add_soft_breaks(out)
-    return nl.join(out)
+        out, added = _add_soft_breaks(out)
+    return nl.join(out), split_lines, added
 
 
 def _add_soft_breaks(lines):
     kinds = markdown.classify(lines)
     out = list(lines)
+    added = 0
     for i in range(len(lines) - 1):
         if kinds[i] != "text" or kinds[i + 1] != "text":
             continue
@@ -67,7 +76,8 @@ def _add_soft_breaks(lines):
         if _has_marker(p2) or _quote_depth(p1) != _quote_depth(p2):
             continue
         out[i] = line.rstrip() + "  "
-    return out
+        added += 1
+    return out, added
 
 
 def replace_line(lines, idx, pieces, trailing_spaces):

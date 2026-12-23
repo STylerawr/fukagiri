@@ -56,6 +56,9 @@ class StatsTest(HookTestCase):
         self.write_with_record("docs/reports/a.md", "# 調査\n\n## 確認方法\n\n```bash\nls nothing\n```\n一。二。\n")
         out = self.check()
         self.assertEqual(out["decision"], "block")
+        # 整形と文書の集計は、ターンを閉じる Stop で行う
+        self.check(stop_hook_active=True)
         text = self.stats_out()
+        self.assertIn("検査した文書: 1件", text)
         self.assertIn("差し戻し: 1回", text)
         self.assertIn("改行の修正: 1件", text)

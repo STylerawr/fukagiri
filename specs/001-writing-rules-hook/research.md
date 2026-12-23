@@ -10,7 +10,7 @@ hookの仕様は、Claude Code 公式ドキュメント「Hooks reference」の 
 
 - Decision: 共通入力の `prompt_id` をターンの識別子に使う。`prompt_id` がない場合は、直前の `Stop` 以降の記録を同じターンとみなす。
 - Rationale: `prompt_id` は「処理中の利用者の入力」を表す UUID と書かれている。`Stop` の差し戻しで作業が続いても、同じ入力の処理なので同じ値になると考えられる。
-- 推測: 差し戻し後の続きでも `prompt_id` は変わらない。実機で確かめる。
+- 実機で確認(2026-12-23、Claude Code 2.1.357): 差し戻し後の続きでも `prompt_id` は変わらなかった。
 - Alternatives considered: transcript の解析。transcript は非同期に書かれ、最新のターンを含まないことがあると公式ドキュメントにあるため、採らない。
 
 ## R2. 差し戻しの方法と回数の制限
@@ -27,15 +27,14 @@ hookの仕様は、Claude Code 公式ドキュメント「Hooks reference」の 
   - `Glob`: `pattern`、`path`
   - `Read`: `file_path`
   - `Write`、`Edit`: `file_path`
-- Rationale: `PostToolUseFailure` は、実行を始めたツールが失敗したときに呼ばれる。Bash では、終了したコマンドの `error` の1行目が `Exit code N` になると書かれている。そのため、`grep` の0件(終了コード1)も記録できる見込みである。
-- 未確認: `grep` が0件で終わったときに、実機で `PostToolUseFailure` が呼ばれるか。
+- Rationale: `PostToolUseFailure` は、実行を始めたツールが失敗したときに呼ばれる。Bash では、終了したコマンドの `error` の1行目が `Exit code N` になると書かれている。- 実機で確認(2026-12-23): `grep` の0件(終了コード1)は `PostToolUseFailure` ではなく `PostToolUse` に届き、`ok: true` で記録された。照合は `ok` を使わないので、判定には影響しない。`ok` は「ツールが成功したか」を表し、「見つかったか」ではない。
 - Alternatives considered: `PreToolUse` での記録。実行されなかったコマンドも記録してしまうため、採らない。
 
 ## R4. サブエージェントのコマンド
 
 - Decision: サブエージェントの記録も、同じセッションの記録として扱う。入力の `agent_id` と `agent_type` は記録に残す。
 - Rationale: 設定ファイルの hook はサブエージェントの中でも動き、`PostToolUse` などに `agent_id` が付くと公式ドキュメントにある。
-- 未確認: サブエージェントの `session_id` と `prompt_id` が親と同じ値か。違う場合は、親のターンに入らない。実機で確かめ、結果を `quickstart.md` の確認結果に書く。
+- 実機で確認(2026-12-23): サブエージェントの `session_id` と `prompt_id` は親と同じで、コマンドは親のターンの記録に入り、照合も通った。
 
 ## R5. プランモードの計画
 
