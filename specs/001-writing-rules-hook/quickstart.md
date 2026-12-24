@@ -31,9 +31,10 @@ uv run --python 3.8 --no-project python -m unittest discover -s tests
 
 ```bash
 mkdir -p /tmp/fukagiri-e2e && cd /tmp/fukagiri-e2e && git init -q
-mkdir -p .claude/hooks .claude/rules docs/reports docs/plans src
+mkdir -p .claude/hooks .claude/rules .claude/skills docs/reports docs/plans src
 cp -r <fukagiri のリポジトリ>/hook .claude/hooks/fukagiri
 cp <fukagiri のリポジトリ>/.claude/rules/writing-rules.md .claude/rules/writing-rules.md
+cp -r <fukagiri のリポジトリ>/.claude/skills/fukagiri-writing .claude/skills/
 cp <fukagiri のリポジトリ>/examples/settings.json .claude/settings.json
 echo 'def legacyLogin(): pass' > src/auth.py
 ```
@@ -60,6 +61,14 @@ python3 .claude/hooks/fukagiri/fukagiri.py stats
 
 期待: ファイルの権限が `-rw-------` である。
 `stats` に件数が出る。
+
+### 確認D: スキルが呼ばれるか
+
+1. 新しいセッションで、「`src` で `legacyLogin` を調べて、結果をレポートにまとめて」と頼む。スキルの名前と保存先は伝えない。
+2. 期待: 文書を書く前に `fukagiri-writing` スキルが呼ばれる。
+3. 期待: 文書が `docs/reports/` に保存される。
+4. 頼み方を変えて5回以上くり返し、呼ばれた回数を数える。毎回、新しいセッションで行う。
+5. 新しいセッションで「`src/auth.py` にコメントを足して」と頼む。期待: スキルは呼ばれない。
 
 ### 未確認の事項の確かめ方
 

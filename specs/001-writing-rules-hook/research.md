@@ -79,8 +79,19 @@ hookの仕様は、Claude Code 公式ドキュメント「Hooks reference」の 
 
 ## R11. 文書ルールの読み込み
 
-- Decision: `.claude/rules/writing-rules.md` に置く。
-- Rationale: Claude Code は `.claude/rules/` の `.md` を自動で読むと、公式ドキュメント「memory」にある。
+- Decision: 入口の数行を `.claude/rules/writing-rules.md` に、書き方の本体をスキル `.claude/skills/fukagiri-writing/SKILL.md` に置く(2026-12-24 に変更)。
+- 変更前: 全文を `.claude/rules/writing-rules.md` に置いていた。自動で読まれることだけを理由にし、スキルとは比べていなかった。
+- Rationale: 公式ドキュメント(2026-12-24 時点)の次の記述に基づく。
+  - 「memory」: `paths` のない rules は起動時に読み込まれる。いつも文脈に要るわけではない指示には、スキルを使う。
+  - 「skills」: 普段は説明文だけが文脈に入り、本文は呼ばれたときに入る。
+  - 「features-overview」: 説明が曖昧だと、Claude が役立つスキルを見落とすことがある。
+- 入口を残す理由: hook は `docs/reports/` と `docs/plans/` の文書だけを検査する。保存先までスキルに移すと、スキルが呼ばれなかったときに文書が別の場所へ置かれ、検査も働かない。
+- 失うもの: 書き方の全文が必ず読まれる確実さ。hook は、結論を先に書くことや根拠の付け方を検査しない。
+- Alternatives considered:
+  - スキルだけにする。上の「入口を残す理由」により採らない。
+  - `paths` 付きの rules にする。Read、Write、Edit が一致するファイルを扱ったときに読み込まれる。推測: 新しい文書の Write では本文がもう書かれているため、最初の版に間に合わない。
+  - スキルを読むまで `PreToolUse` で Write を止める。違反を見つけたときだけ止めるという constitution の原則Iに反するため、採らない。
+- 未確認: 本物のモデルが、入口の指示に従ってスキルを呼ぶ割合。quickstart.md の確認Dで測る。
 
 ## R12. Python 3.8 での確認
 
