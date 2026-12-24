@@ -37,3 +37,15 @@ class ExamplesTest(unittest.TestCase):
         text = open(path, encoding="utf-8").read()
         self.assertTrue(text.startswith("# 文書出力ルール"))
         self.assertIn("## 確認方法", text)
+
+    def test_rules_ask_for_trailing_spaces_and_show_them(self):
+        """hook が警告する行末スペースを、文書ルールでも求め、良い例で見せる。"""
+        import sys
+        sys.path.insert(0, os.path.join(ROOT, "hook"))
+        from fukagiri_lib import fixer
+        path = os.path.join(ROOT, ".claude", "rules", "writing-rules.md")
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().split("\n")
+        self.assertTrue(any("半角スペースを2つ付けてから改行する" in line for line in lines))
+        missing = [i + 1 for i in fixer.soft_break_indexes(lines) if not lines[i + 1].startswith("</")]
+        self.assertEqual(missing, [])
