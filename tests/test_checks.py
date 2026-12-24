@@ -1,7 +1,7 @@
 import unittest
 
 from helpers import HOOK_DIR  # noqa: F401
-from fukagiri_lib import checks
+from fukagiri_lib import checks, fixer
 
 
 class ChecksTest(unittest.TestCase):
@@ -36,3 +36,40 @@ class ChecksTest(unittest.TestCase):
     def test_list_items_are_separate(self):
         text = "- " + "あ" * 50 + "\n- " + "い" * 50 + "\n"
         self.assertEqual(self.rules(text), [])
+
+
+class TrailingSpacesTest(unittest.TestCase):
+    def lines(self, text, **kw):
+        return [v.line for v in checks.check_format(text, 80, **kw) if v.rule == "trailing_spaces"]
+
+    def test_missing(self):
+        self.assertEqual(self.lines("一。\n二。\n"), [1])
+
+    def test_one_space_is_not_enough(self):
+        self.assertEqual(self.lines("一。 \n二。\n"), [1])
+
+    def test_enough(self):
+        self.assertEqual(self.lines("一。  \n二。\n"), [])
+
+    def test_disabled(self):
+        self.assertEqual(self.lines("一。\n二。\n", trailing_spaces=False), [])
+
+    def test_only_where_next_line_continues_the_paragraph(self):
+        text = "一。\n\n二。\n# 見出し\n三。\n- 四。\n- 五。\n> 六。\n\n```\n七。\n八。\n```\n"
+        self.assertEqual(self.lines(text), [])
+
+    def test_line_without_period_is_a_wrapped_sentence(self):
+        self.assertEqual(self.lines("一は、\n二である。\n"), [])
+
+    def test_list_continuation_and_quote(self):
+        self.assertEqual(self.lines("- 一。\n  二。\n\n> 三。\n> 四。\n"), [1, 4])
+
+    def test_crlf(self):
+        self.assertEqual(self.lines("一。  \r\n二。\r\n三。\r\n"), [2])
+
+    def test_same_count_as_fix_mode_and_none_left(self):
+        for text in ("一。\n二。\n", "一。二。\n三。\n四。五\n六。\n", "- 一。二。\n  三。\n- 四。\n",
+                     "> 一。\n> 二。\n三。\n", "一。 \r\n二。三。\r\n四。\r\n", "**一。**\n二。\n"):
+            fixed, _, added = fixer.fix_newlines_counted(text, True)
+            self.assertEqual(len(self.lines(text)), added, text)
+            self.assertEqual(self.lines(fixed), [], text)

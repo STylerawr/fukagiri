@@ -61,10 +61,13 @@ def fix_newlines_counted(text, trailing_spaces):
     return nl.join(out), split_lines, added
 
 
-def _add_soft_breaks(lines):
+def soft_break_indexes(lines):
+    """句点で終わり、次の行へ続くのに、行末の半角スペース2つがない行の番号(0から)を返す。
+
+    fix モードの追加と detect モードの警告が、同じ行を指すように共有する。
+    """
     kinds = markdown.classify(lines)
-    out = list(lines)
-    added = 0
+    out = []
     for i in range(len(lines) - 1):
         if kinds[i] != "text" or kinds[i + 1] != "text":
             continue
@@ -75,9 +78,16 @@ def _add_soft_breaks(lines):
         p2, _ = sentences.split_prefix(lines[i + 1])
         if _has_marker(p2) or _quote_depth(p1) != _quote_depth(p2):
             continue
-        out[i] = line.rstrip() + "  "
-        added += 1
-    return out, added
+        out.append(i)
+    return out
+
+
+def _add_soft_breaks(lines):
+    out = list(lines)
+    indexes = soft_break_indexes(lines)
+    for i in indexes:
+        out[i] = lines[i].rstrip() + "  "
+    return out, len(indexes)
 
 
 def replace_line(lines, idx, pieces, trailing_spaces):
