@@ -160,3 +160,9 @@ Phase 2 の実装: T010〜T014 も並行できる。
 - [X] T056 0件の `grep` の説明を、実機の結果(`PostToolUse`、`ok: true`)に合わせて直す per 実機確認 問題2 (contradicts)
 - [X] T057 文書の集計を、ターンを閉じる Stop で1回だけ数える per FR-090、実機確認 問題3 (contradicts)
 - [X] T058 差し戻す Stop では整形を書き込まず、Haiku も呼ばない per 実機確認 問題4 (partial)
+
+## Phase 11: detect モードの行末スペース(2026-12-24)
+
+- [X] T059 [US1] 行末の半角スペース2つがない改行を `detect` モードで警告し、集計の `violations.trailing_spaces` に数える per FR-030a、US1/AC5 (missing)
+- [X] T060 README の制限の記述を、T059 の動作に合わせて直す per FR-003 (contradicts)
+- [X] T061 文書ルールに行末の半角スペース2つの指示を足し、良い例にも付ける per FR-001、FR-030a (missing)
