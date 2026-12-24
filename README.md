@@ -1,7 +1,7 @@
 # fukagiri
 
 AIエージェントが書く日本語の文書を、拾い読みできる形に保つ Claude Code 用の道具です。  
-書き方を伝える「文書ルール」と、書いた後に確かめる「検査hook」の2つでできています。
+書く前に書き方を伝える「文書ルール」と、書いた後に確かめる「検査hook」の2つでできています。
 
 名前は「負荷斬り」から取りました。  
 読む負荷を斬る、という意味です。
@@ -60,10 +60,13 @@ DBの更新後も古い値が残ります。
 2. hook と文書ルールを写します。
 
    ```bash
-   mkdir -p .claude/hooks .claude/rules
+   mkdir -p .claude/hooks .claude/rules .claude/skills
    cp -r "$FUKAGIRI/hook" .claude/hooks/fukagiri
    cp "$FUKAGIRI/.claude/rules/writing-rules.md" .claude/rules/writing-rules.md
+   cp -r "$FUKAGIRI/.claude/skills/fukagiri-writing" .claude/skills/
    ```
+
+   文書ルールの2つのファイルは、必ず両方を写してください。
 
 3. `.claude/settings.json` に hook を登録します。  
    ファイルがまだなければ、登録例の [`examples/settings.json`](examples/settings.json) を写します。
@@ -82,6 +85,22 @@ DBの更新後も古い値が残ります。
 
 設定ファイルは要りません。  
 初期値の `detect` モードは、警告を出すだけで文書を変えません。
+
+## 文書ルールの構成
+
+文書ルールは、読み込まれる時期で2つに分けています。
+
+| ファイル | 読み込まれる時期 | 内容 |
+|---|---|---|
+| `.claude/rules/writing-rules.md` | 毎回 | 対象の文書、保存先、スキルを呼ぶ指示 |
+| `.claude/skills/fukagiri-writing/SKILL.md` | 文書を書くとき | 書き方、確認方法、構成、例 |
+
+- 書き方の全文は、文書を書かないセッションでは読み込まれません。
+- 保存先は、毎回読まれる側に置いています。  
+  スキルが呼ばれなくても、文書が検査の対象フォルダに入るようにするためです。
+- スキルが呼ばれなかったときに hook が補えるのは、下の表の検査だけです。  
+  結論を先に書くことや、根拠の付け方は検査しません。
+- `/fukagiri-writing` と入力して、自分で呼ぶこともできます。
 
 ## 2つのモード
 
@@ -120,7 +139,8 @@ DBの更新後も古い値が残ります。
 | `log_retention_days` | `7` | セッションのログを残す日数 |
 
 - 別の場所の設定ファイルを使うときは、環境変数 `FUKAGIRI_CONFIG` でパスを指定します。
-- `trailing_spaces` を `false` にするときは、文書ルールにある半角スペースの指示も消してください。
+- `trailing_spaces` を `false` にするときは、`SKILL.md` にある半角スペースの指示も消してください。
+- `target_dirs` を変えるときは、`writing-rules.md` の保存先も合わせてください。
 - 設定が壊れている場合や値が不正な場合は、その項目に初期値を使い、警告を出します。
 
 ## 検査の詳しい決まり
@@ -211,6 +231,8 @@ python3 .claude/hooks/fukagiri/fukagiri.py stats
 
 ### 未確認の事項
 
+- 未確認: 本物のモデルが、文書を書く前にスキルを呼ぶ割合。  
+  測り方は [`quickstart.md`](specs/001-writing-rules-hook/quickstart.md) の確認Dにあります。
 - 未確認: 対話画面での警告の見え方。  
   実機の確認は `claude -p` で行いました。
 - 未確認: macOS と、WSL2 以外の Linux の実機での動作。
