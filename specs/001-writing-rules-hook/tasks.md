@@ -165,3 +165,4 @@ Phase 2 の実装: T010〜T014 も並行できる。
 
 - [X] T059 [US1] 行末の半角スペース2つがない改行を `detect` モードで警告し、集計の `violations.trailing_spaces` に数える per FR-030a、US1/AC5 (missing)
 - [X] T060 README の制限の記述を、T059 の動作に合わせて直す per FR-003 (contradicts)
+- [X] T061 文書ルールに行末の半角スペース2つの指示を足し、良い例にも付ける per FR-001、FR-030a (missing)
