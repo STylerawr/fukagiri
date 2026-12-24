@@ -1,3 +1,4 @@
+import json
 import os
 
 from helpers import HookTestCase
@@ -72,3 +73,57 @@ class DeletedDocTest(HookTestCase):
         msg = self.check()["systemMessage"]
         self.assertIn("docs/reports/gone.md", msg)
         self.assertIn("見つからない", msg)
+
+
+class DetectTrailingSpacesTest(HookTestCase):
+    """句点の後で改行していても、行末の半角スペース2つがないと GitHub では1行につながる。"""
+
+    REL = "docs/reports/a.md"
+    SOFT = "一。\n二。\n三。\n"
+
+    def stats(self):
+        with open(os.path.join(self.home, "stats.json"), encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_us1_s5_missing_trailing_spaces_warn_without_change(self):
+        self.write_with_record(self.REL, self.SOFT)
+        out = self.check()
+        self.assertNotIn("decision", out)
+        self.assertIn("docs/reports/a.md に違反2件(行末スペース2)", out["systemMessage"])
+        self.assertIn("- docs/reports/a.md:1 行末スペース: ", out["systemMessage"])
+        self.assertIn("(1、2行目)", out["systemMessage"])
+        self.assertEqual(self.read_doc(self.REL), self.SOFT)
+
+    def test_counted_as_violation_not_as_fix(self):
+        self.write_with_record(self.REL, self.SOFT)
+        self.check()
+        st = self.stats()
+        self.assertEqual(st["docs_with_violations"], 1)
+        self.assertEqual(st["violations"], {"trailing_spaces": 2})
+        self.assertEqual(st["fixes_applied"], {})
+
+    def test_no_warning_when_breaks_are_visible(self):
+        self.write_with_record(self.REL, "一。  \n二。\n\n三。\n")
+        self.assertEqual(self.check(), {})
+
+    def test_no_warning_when_disabled_by_config(self):
+        self.write_config({"trailing_spaces": False})
+        self.write_with_record(self.REL, self.SOFT)
+        self.assertEqual(self.check(), {})
+
+    def test_many_lines_do_not_hide_other_violations(self):
+        self.write_with_record(self.REL, "一。\n" * 15 + "二。三。\n")
+        msg = self.check()["systemMessage"]
+        self.assertIn("改行1、行末スペース15", msg)
+        self.assertIn("- docs/reports/a.md:16 改行: 三。", msg)
+        self.assertIn("ほか5行", msg)
+        self.assertEqual(msg.count("- docs/reports/a.md:"), 2)
+
+    def test_fix_mode_leaves_no_warning_after_adding_spaces(self):
+        self.write_config({"mode": "fix"})
+        self.write_with_record(self.REL, self.SOFT)
+        msg = self.check()["systemMessage"]
+        self.assertIn("2か所足しました", msg)
+        self.assertNotIn("違反", msg)
+        self.assertEqual(self.stats()["violations"], {})
+        self.assertEqual(self.stats()["fixes_applied"], {"trailing_spaces": 2})

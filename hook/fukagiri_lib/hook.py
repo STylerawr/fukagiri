@@ -150,11 +150,19 @@ def _summary(rel, violations):
 
 
 def _detail_lines(rel, violations, limit=10):
+    # 行末スペースは件数が多くなりやすいので、ほかの違反を隠さないよう1行にまとめる
+    spaces = [v.line for v in violations if v.rule == "trailing_spaces"]
+    violations = [v for v in violations if v.rule != "trailing_spaces"]
     out = []
     for v in violations[:limit]:
         out.append("- {}:{} {}: {}".format(rel, v.line, checks.RULE_LABELS[v.rule], v.detail))
     if len(violations) > limit:
         out.append("- ほか{}件".format(len(violations) - limit))
+    if spaces:
+        rest = "、ほか{}行".format(len(spaces) - limit) if len(spaces) > limit else ""
+        out.append("- {}:{} {}: 半角スペース2つがなく、改行として表示されません({}行目{})".format(
+            rel, spaces[0], checks.RULE_LABELS["trailing_spaces"],
+            "、".join(str(n) for n in spaces[:limit]), rest))
     return out
 
 
@@ -210,7 +218,7 @@ def run_check(stream, env):
             messages.extend(fix_msgs)
             if fix is not None:
                 pending.append(fix)
-        violations = checks.check_format(text, cfg["max_chars"]) + verification
+        violations = checks.check_format(text, cfg["max_chars"], cfg["trailing_spaces"]) + verification
         violations.sort(key=lambda v: (v.line, v.rule))
         result.docs_checked += 1
         if violations:
