@@ -2,12 +2,13 @@
 
 from collections import namedtuple
 
-from . import markdown, sentences
+from . import fixer, markdown, sentences
 
 Violation = namedtuple("Violation", "rule line detail")
 
 RULE_LABELS = {
     "newline": "改行",
+    "trailing_spaces": "行末スペース",
     "length": "文字数",
     "verification_missing": "確認方法の欠落",
     "unverified_command": "照合できないコマンド",
@@ -49,7 +50,7 @@ def paragraphs(lines):
     return paras
 
 
-def check_format(text, max_chars):
+def check_format(text, max_chars, trailing_spaces=True):
     lines = text.split("\n")
     out = []
     kinds = markdown.classify(lines)
@@ -61,6 +62,10 @@ def check_format(text, max_chars):
         pieces = sentences.split_sentences(content)
         if len(pieces) > 1:
             out.append(Violation("newline", i + 1, _snippet(pieces[1])))
+    # 改行として表示するための、行末の半角スペース2つ
+    if trailing_spaces:
+        for i in fixer.soft_break_indexes([line.rstrip("\r") for line in lines]):
+            out.append(Violation("trailing_spaces", i + 1, _snippet(lines[i])))
     # 1文の文字数
     for para in paragraphs(lines):
         joined = ""

@@ -64,7 +64,7 @@
 
 | 項目 | 型 | 内容 |
 |---|---|---|
-| `rule` | 文字列 | `newline`、`length`、`verification_missing`、`unverified_command` のどれか |
+| `rule` | 文字列 | `newline`、`trailing_spaces`、`length`、`verification_missing`、`unverified_command` のどれか |
 | `path` | 文字列 | 文書のパス(プロジェクトからの相対パス) |
 | `line` | 整数 | 行番号(1から) |
 | `detail` | 文字列 | 文の先頭20字、または照合できなかったコマンド(伏せた後) |
@@ -79,7 +79,7 @@
 | `mode` | `detect` か `fix` | `detect` | 動作のモード |
 | `target_dirs` | 文字列の配列 | `["docs/reports", "docs/plans"]` | プロジェクトからの相対パス |
 | `max_chars` | 整数(1以上) | `80` | 1文の文字数の上限 |
-| `trailing_spaces` | 真偽値 | `true` | 改行に行末の半角スペース2つを付けるか |
+| `trailing_spaces` | 真偽値 | `true` | 改行の行末に半角スペース2つを求めるか(`detect` は警告、`fix` は追加) |
 | `model` | 文字列 | `haiku` | 分割に使うモデル |
 | `timeout_sec` | 整数(1以上) | `60` | Haiku の呼び出しの制限時間 |
 | `log_retention_days` | 整数(1以上) | `7` | セッションのログの保持日数 |
@@ -94,7 +94,7 @@
   "version": 1,
   "docs_checked": 10,
   "docs_with_violations": 3,
-  "violations": {"newline": 4, "length": 2, "verification_missing": 1, "unverified_command": 1},
+  "violations": {"newline": 4, "trailing_spaces": 3, "length": 2, "verification_missing": 1, "unverified_command": 1},
   "blocks": 2,
   "fixes_applied": {"newline": 4, "length": 1},
   "fixes_rejected": {"length": 1}
