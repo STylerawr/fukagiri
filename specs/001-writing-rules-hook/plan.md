@@ -68,7 +68,8 @@ specs/001-writing-rules-hook/
 ### Source Code (repository root)
 
 ```text
-.claude/rules/writing-rules.md   # 文書ルール(付録の内容)。このリポジトリの開発にも効く
+.claude/rules/writing-rules.md   # 文書ルールの入口(対象、保存先、スキルを呼ぶ指示)。毎回読まれる
+.claude/skills/fukagiri-writing/ # 文書ルールの本体(付録の内容)。文書を書くときに読まれる
 hook/                            # 導入先の .claude/hooks/fukagiri/ にそのまま写す
 ├── fukagiri.py                  # 入口。record / check / stats を振り分け、例外を捕まえる
 └── fukagiri_lib/
