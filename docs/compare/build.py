@@ -27,14 +27,32 @@ def render(text):
     return re.sub(r'href="(?!https?://|#)([^"]*)"', lambda m: 'href="' + BASE + m.group(1) + '"', html)
 
 
+def mark_split(html, before, after):
+    """整形だけの版にない行(Haiku が分けた文)を <mark> で囲む。"""
+    old = set(before.split("\n"))
+    for line in after.split("\n"):
+        if line in old:
+            continue
+        inner = re.search(r"<p[^>]*>(.*?)</p>", render(line.strip()), flags=re.S).group(1)
+        if html.count(inner) != 1:
+            raise SystemExit("変わった文を1か所に特定できません: " + line)
+        html = html.replace(inner, "<mark>" + inner + "</mark>")
+    return html
+
+
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     with open(os.path.join(here, "template.html"), encoding="utf-8") as f:
         page = f.read()
-    for name in ("before", "formatted", "after"):
+    for name in ("before", "formatted", "haiku", "after"):
         with open(os.path.join(SRC, name + ".md"), encoding="utf-8") as f:
             text = f.read()
-        page = page.replace("{{%s}}" % name, render(text))
+        html = render(text)
+        if name == "haiku":
+            html = mark_split(html, formatted, text)
+        elif name == "formatted":
+            formatted = text
+        page = page.replace("{{%s}}" % name, html)
         page = page.replace("{{%s_count}}" % name, str(len(check_format(text, 80))))
     with open(os.path.join(here, "index.html"), "w", encoding="utf-8") as f:
         f.write(page)

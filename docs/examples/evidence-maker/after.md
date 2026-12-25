@@ -1,18 +1,18 @@
 # EvidenceMaker
 
-EvidenceMaker は、撮影した画面を PDF にまとめる、Windows と macOS 向けの常駐ツールである。  
-キーまたはマウスボタン1つで、アクティブウィンドウを撮影できる。
+EvidenceMaker は、Windows と macOS 向けの常駐ツールである。  
+キーまたはマウスボタン1つでアクティブウィンドウを撮影し、撮影セッションの画像を PDF に出力する。  
+画面の表示は英語が既定で、日本語に切り替えられる。
 
-- 画面の表示：英語が既定で、日本語に切り替えられる。
-- 仕様と設計：[specs/001-evidence-capture-tool/](specs/001-evidence-capture-tool/)
-- 画面のイメージ：[UI モックアップ](https://stylerawr.github.io/evidence-maker/mockups/html/index.html)  
-  日本語表示で描いたもので、実際の画面の見た目とは完全には一致しない。
+- 仕様と設計: [specs/001-evidence-capture-tool/](specs/001-evidence-capture-tool/)
+- 画面のイメージ: [UI モックアップ](https://stylerawr.github.io/evidence-maker/mockups/html/index.html)
+
+モックアップは日本語表示で描いたもので、実際の画面の見た目とは完全には一致しない。
 
 ## 動作要件
 
-- Windows 10（1809 以降）/ 11、または macOS 14 以降
-- tkinter を使える Python 3.10 以降  
-  `python -c "import tkinter"` が成功すれば使える。  
+- Windows 10（1809 以降）/ 11、または macOS 14 以降。
+- tkinter を使える Python 3.10 以降（`python -c "import tkinter"` が成功すること）。  
   Mac の python.org 版インストーラには tkinter が含まれる。
 
 ## ビルドと実行
@@ -24,58 +24,46 @@ pip install .                          # 開発用: pip install -e ".[dev]"
 python -m evidencemaker                # Windows でコンソールを出さない場合: pythonw -m evidencemaker
 ```
 
-- アプリは、タスクトレイ（Windows）またはメニューバー（Mac）に常駐する。
-- 初回起動時は初期設定の画面が開く。  
-  撮影キーを登録して保存する。
-- 同時に起動できるのは1つだけである。
+Windows では、ショートカットからコンソールウィンドウなしで起動できる。  
+そのショートカットのリンク先は `C:\path\to\evidence-maker\.venv\Scripts\pythonw.exe -m evidencemaker` とする。
 
-Windows では、ショートカットを作るとコンソールウィンドウなしで起動できる。  
-リンク先は次のとおりにする。
-
-```text
-C:\path\to\evidence-maker\.venv\Scripts\pythonw.exe -m evidencemaker
-```
+アプリはタスクトレイ（Windows）またはメニューバー（Mac）に常駐する。  
+初回起動時は初期設定の画面が開くので、撮影キーを登録して保存する。  
+同時に起動できるのは1つだけである。
 
 ### テスト
 
-| 対象 | 確認方法 |
-| --- | --- |
-| ロジック層 | `pytest tests/unit` を実行する |
-| OS に依存する挙動 | [quickstart.md](specs/001-evidence-capture-tool/quickstart.md) のシナリオに沿って手動で確認する |
-| Windows の自動確認 | `tools\win_scenarios.py` と、デスクトップを操作するエージェント向けの確認手順書を使う |
+ロジック層のテストは `pytest tests/unit` で実行する。  
+Windows では、管理者として起動したターミナルで実行すること。  
+シンボリックリンクを作るテストが1つあり、Windows では管理者権限がないと作成できないためである。
 
-- Windows では、`pytest` を**管理者として起動したターミナル**で実行する。  
-  シンボリックリンクを作るテストが1つあり、管理者権限がないと作成できないためである。
-- Windows の自動確認は、`quickstart.md` の「Automated checks on Windows (test mode)」を参照。
+OS に依存する挙動は、[quickstart.md](specs/001-evidence-capture-tool/quickstart.md) のシナリオに沿って手動で確認する。
+
+Windows の自動確認には、`tools\win_scenarios.py` と、デスクトップを操作するエージェント向けの確認手順書がある。  
+[quickstart.md](specs/001-evidence-capture-tool/quickstart.md) の「Automated checks on Windows (test mode)」を参照。
 
 ### テストモード
 
-自動確認のためだけのモードである。  
-**通常の利用では設定しないこと。**
-
-環境変数 `EVIDENCEMAKER_TEST_MODE=1` を設定すると、次の動作が加わる。
+環境変数 `EVIDENCEMAKER_TEST_MODE=1` を設定すると、アプリの動作が次のように変わる。
 
 - ソフトウェアが合成したキーとクリックも受け付ける（Windows）。
 - 各 PNG の保存時刻を、設定フォルダの `timing.log` に記録する。
 
+自動確認のためだけのモードであり、通常の利用では設定しないこと。
+
 ## Mac の権限
 
-「システム設定」→「プライバシーとセキュリティ」で、次の2つの権限が必要である。
+EvidenceMaker には、「システム設定」→「プライバシーとセキュリティ」で次の2つの権限が必要である。
 
 - **画面収録**：ウィンドウを撮影するために使う。
 - **アクセシビリティ**：撮影キーを検知し、そのキーが他のアプリに届かないようにするために使う。
 
+venv から実行する場合、macOS は起動元のアプリ（ターミナルなど）または Python の実行ファイルに権限を与える。  
 許可した後は、EvidenceMaker を終了して起動し直す。  
 設定画面には現在の状態が表示され、該当する項目を開くボタンもある。
 
-venv から実行する場合、macOS は次のどちらかに権限を与える。
-
-- 起動元のアプリ（ターミナルなど）
-- Python の実行ファイル
-
-### 権限を再取得する場合
-
-macOS や Python の更新後や、状態が「未許可」のままになる場合などは、次の手順で行う。
+macOS や Python の更新後などに、状態が「未許可」のままになることがある。  
+このように権限を再取得する場合は、次の手順で行う。
 
 1. 両方の一覧から、該当の項目を「−」ボタンで削除する。
 2. 「+」ボタンで追加し直し、スイッチを入れる。
@@ -91,16 +79,16 @@ macOS や Python の更新後や、状態が「未許可」のままになる場
 
 ### マウス専用ソフト
 
-サイドボタンを登録できない、または撮影できない場合がある。  
-マウスメーカーのドライバーなどのユーティリティが、ボタンを変換してから渡すことがあるためである。  
+マウスメーカーのドライバーなどのユーティリティは、サイドボタンを変換してから EvidenceMaker に渡すことがある。  
 変換先は、「戻る」やキーの組み合わせである。
 
-- 対処：ユーティリティ側で、そのボタンを「既定」や「何もしない」に設定する。  
-  サイドボタンのまま届くようにするためである。
-- Windows で受け付けるもの：ユーティリティが再送したサイドボタンと中ボタン
-- Windows で無視するもの：ソフトウェアが合成したキー
-- F13 などのキーの割り当て：マウス自体がそのキーを送る場合だけ使える。  
-  本体のオンボードメモリを使う場合などである。
+サイドボタンを登録できない、または撮影できない場合は、ユーティリティ側の設定を変える。  
+そのボタンを「既定」や「何もしない」に設定し、サイドボタンのまま届くようにする。
+
+Windows では、このようなユーティリティが再送したサイドボタンと中ボタンは受け付ける。  
+ただし、ソフトウェアが合成したキーは無視する。  
+そのため、ボタンに F13 などのキーを割り当てる方法は、マウス自体がそのキーを送る場合にしか使えない。  
+本体のオンボードメモリを使う場合などが該当する。
 
 ### A3 の PDF の印刷（1ページ3枚）
 
@@ -109,19 +97,17 @@ A4 用紙に印刷するには「用紙に合わせる」が必要になり、�
 
 ## ファイル
 
-| 種類 | 保存先 |
-| --- | --- |
-| 撮影した画像 | 保存先の下の `<案件>/<HHMMSS>/NNNN_HHMMSS.png` |
-| 設定とエラーログ（`errors.log`） | ユーザーごとの設定フォルダ |
+撮影した画像は、保存先の下に `<案件>/<HHMMSS>/NNNN_HHMMSS.png` として保存される。  
+保存先の既定は `Documents/EvidenceMaker` である。
 
-画像の保存先は、既定では `Documents/EvidenceMaker` である。  
+設定とエラーログ（`errors.log`）は、ユーザーごとの設定フォルダに保存される。  
 詳しくは [settings-schema.md](specs/001-evidence-capture-tool/contracts/settings-schema.md) を参照。
 
 ## ライセンス
 
 EvidenceMaker は MIT License（[LICENSE](LICENSE)）で公開する。  
 下表の依存ライブラリのライセンス全文は [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) にある。  
-「バージョン情報」画面にも表示される。
+全文は「バージョン情報」画面にも表示される。
 
 | パッケージ | ライセンス | 使用する OS |
 | --- | --- | --- |
