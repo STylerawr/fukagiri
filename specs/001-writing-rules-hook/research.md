@@ -27,7 +27,8 @@ hookの仕様は、Claude Code 公式ドキュメント「Hooks reference」の 
   - `Glob`: `pattern`、`path`
   - `Read`: `file_path`
   - `Write`、`Edit`: `file_path`
-- Rationale: `PostToolUseFailure` は、実行を始めたツールが失敗したときに呼ばれる。Bash では、終了したコマンドの `error` の1行目が `Exit code N` になると書かれている。- 実機で確認(2026-12-23): `grep` の0件(終了コード1)は `PostToolUseFailure` ではなく `PostToolUse` に届き、`ok: true` で記録された。照合は `ok` を使わないので、判定には影響しない。`ok` は「ツールが成功したか」を表し、「見つかったか」ではない。
+- Rationale: `PostToolUseFailure` は、実行を始めたツールが失敗したときに呼ばれる。Bash では、終了したコマンドの `error` の1行目が `Exit code N` になると書かれている。
+- 実機で確認(2026-12-23): `grep` の0件(終了コード1)は `PostToolUseFailure` ではなく `PostToolUse` に届き、`ok: true` で記録された。照合は `ok` を使わないので、判定には影響しない。`ok` は「ツールが成功したか」を表し、「見つかったか」ではない。
 - Alternatives considered: `PreToolUse` での記録。実行されなかったコマンドも記録してしまうため、採らない。
 
 ## R4. サブエージェントのコマンド
