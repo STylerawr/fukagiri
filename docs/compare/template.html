@@ -16,11 +16,15 @@ a { color: var(--link); }
 .top h1 { font-size: 18px; margin: 0; }
 .top p { margin: 0; font-size: 14px; color: var(--sub); }
 .top label { font-size: 14px; margin-left: auto; }
-.panes { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.panes { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, var(--split, 50%)) 9px minmax(0, 1fr); }
 .pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.pane + .pane { border-left: 1px solid var(--line); }
-.bar { min-height: 46px; padding: 6px 20px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; background: var(--soft); border-bottom: 1px solid var(--line); font-size: 14px; }
-.bar strong { font-size: 15px; }
+.split { cursor: col-resize; touch-action: none; background: linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat; }
+.split:hover, .split:focus-visible, .split.drag { background: var(--link); outline: none; }
+.dragging { cursor: col-resize; user-select: none; }
+.bar { min-height: 46px; padding: 6px 20px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; background: var(--soft); font-size: 14px; }
+.route { padding: 0 20px 8px; background: var(--soft); border-bottom: 1px solid var(--line); font-size: 13px; line-height: 1.5; }
+.route strong { display: block; font-size: 15px; }
+.route span { color: var(--sub); }
 .bar button { font: inherit; padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); cursor: pointer; }
 .bar button[aria-pressed="true"] { border-color: var(--link); color: var(--link); font-weight: 600; }
 .count { margin-left: auto; font-weight: 600; color: var(--bad); }
@@ -35,37 +39,48 @@ a { color: var(--link); }
 .doc pre { background: var(--soft); padding: 14px; border-radius: 6px; overflow: auto; } .doc pre code { padding: 0; }
 .doc table { display: block; overflow: auto; border-collapse: collapse; overflow-wrap: normal; }
 .doc th, .doc td { border: 1px solid var(--line); padding: 6px 12px; text-align: left; }
+.doc mark { background: #fff3b0; color: #1f2328; padding: .1em 0; } .doc mark code { background: #f1df83; }
 [hidden] { display: none !important; }
 @media (max-width: 760px) {
   .top { padding: 8px 14px; } .top label { margin-left: 0; }
   .panes { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
-  .pane + .pane { border-left: 0; border-top: 2px solid var(--line); }
-  .bar { padding: 6px 14px; } .doc { padding: 14px 14px 24px; }
+  .split { display: none; }
+  .split + .pane { border-top: 2px solid var(--line); }
+  .route { padding: 0 14px 6px; } .bar { padding: 6px 14px; gap: 4px 6px; } .bar button { padding: 3px 7px; font-size: 13px; } .doc { padding: 14px 14px 24px; }
 }
 </style>
 </head>
 <body>
 <header class="top">
   <h1>fukagiri の Before / After</h1>
-  <p>題材は EvidenceMaker の README。<a href="https://github.com/STylerawr/fukagiri/blob/main/docs/examples/evidence-maker/README.md">作り方と注意点</a></p>
+  <p>右の文書ルールと hook は別の経路です。どれも左の Before から作りました。<a href="https://github.com/STylerawr/fukagiri/blob/main/docs/examples/evidence-maker/README.md">作り方と注意点</a></p>
   <label><input type="checkbox" id="sync" checked> スクロールを連動</label>
 </header>
 <main class="panes">
-  <section class="pane" aria-label="元の文書">
-    <div class="bar">
-      <button type="button" data-show="before" aria-pressed="true">Before</button>
-      <button type="button" data-show="formatted" aria-pressed="false">整形だけ</button>
-      <span class="count" data-for="before">違反 {{before_count}}件</span>
-      <span class="count" data-for="formatted" hidden>違反 {{formatted_count}}件</span>
-    </div>
-    <div class="doc" id="left" tabindex="0">
-      <div data-doc="before">{{before}}</div>
-      <div data-doc="formatted" hidden>{{formatted}}</div>
-    </div>
+  <section class="pane" aria-label="Before">
+    <div class="bar"><span class="count">違反 {{before_count}}件</span></div>
+    <div class="route"><strong>Before</strong><span>元の文書</span></div>
+    <div class="doc" id="left" tabindex="0">{{before}}</div>
   </section>
-  <section class="pane" aria-label="書き直した文書">
-    <div class="bar"><strong>After（文書ルールで書き直し）</strong><span class="count ok">違反 {{after_count}}件</span></div>
-    <div class="doc" id="right" tabindex="0">{{after}}</div>
+  <div class="split" id="split" role="separator" aria-orientation="vertical" aria-label="左右の幅を変える" aria-valuemin="20" aria-valuemax="80" aria-valuenow="50" tabindex="0" title="ドラッグで幅を変更、ダブルクリックで元に戻す"></div>
+  <section class="pane" aria-label="After">
+    <div class="bar">
+      <button type="button" data-show="after" aria-pressed="true">文書ルール</button>
+      <button type="button" data-show="formatted" aria-pressed="false">hook: 整形</button>
+      <button type="button" data-show="haiku" aria-pressed="false">hook: 整形+Haiku</button>
+      <button type="button" id="jump" hidden>変わった文へ</button>
+      <span class="count ok" data-for="after">違反 {{after_count}}件</span>
+      <span class="count" data-for="formatted" hidden>違反 {{formatted_count}}件</span>
+      <span class="count" data-for="haiku" hidden>違反 {{haiku_count}}件</span>
+    </div>
+    <div class="route" data-for="after"><strong>文書ルール（スキルを利用）で書き直した場合</strong><span>AI（Claude Sonnet 5.6、Medium）が構成から変える</span></div>
+    <div class="route" data-for="formatted" hidden><strong>hook の整形で直した場合</strong><span>スクリプトが改行と行末スペースだけを直す</span></div>
+    <div class="route" data-for="haiku" hidden><strong>hook の整形と Haiku で直した場合</strong><span>整形に加えて、Haiku が長い文を分割する</span></div>
+    <div class="doc" id="right" tabindex="0">
+      <div data-doc="after">{{after}}</div>
+      <div data-doc="formatted" hidden>{{formatted}}</div>
+      <div data-doc="haiku" hidden>{{haiku}}</div>
+    </div>
   </section>
 </main>
 <script>
@@ -101,8 +116,37 @@ document.querySelectorAll("[data-show]").forEach(btn => btn.addEventListener("cl
   document.querySelectorAll("[data-show]").forEach(b => b.setAttribute("aria-pressed", String(b === btn)));
   document.querySelectorAll("[data-doc]").forEach(d => { d.hidden = d.dataset.doc !== name; });
   document.querySelectorAll("[data-for]").forEach(c => { c.hidden = c.dataset.for !== name; });
-  if (sync.checked) follow(right, left);
+  document.getElementById("jump").hidden = name !== "haiku";
+  if (sync.checked) follow(left, right);
 }));
+document.getElementById("jump").addEventListener("click", () => {
+  active = right;
+  right.scrollTop += right.querySelector("mark").getBoundingClientRect().top - right.getBoundingClientRect().top - right.clientHeight / 3;
+});
+const split = document.getElementById("split"), panes = document.querySelector(".panes");
+let ratio = 50;
+function setRatio(v) {
+  ratio = Math.min(80, Math.max(20, v));
+  panes.style.setProperty("--split", ratio + "%");
+  split.setAttribute("aria-valuenow", String(Math.round(ratio)));
+  if (sync.checked) follow(active, active === left ? right : left);
+}
+split.addEventListener("pointerdown", e => {
+  if (e.button !== 0) return;
+  split.setPointerCapture(e.pointerId);
+  split.classList.add("drag"); document.body.classList.add("dragging");
+});
+split.addEventListener("pointermove", e => {
+  if (!split.hasPointerCapture(e.pointerId)) return;
+  const box = panes.getBoundingClientRect();
+  setRatio((e.clientX - box.left) / box.width * 100);
+});
+split.addEventListener("lostpointercapture", () => { split.classList.remove("drag"); document.body.classList.remove("dragging"); });
+split.addEventListener("dblclick", () => setRatio(50));
+split.addEventListener("keydown", e => {
+  const step = { ArrowLeft: -2, ArrowRight: 2 }[e.key];
+  if (step) { e.preventDefault(); setRatio(ratio + step); }
+});
 </script>
 </body>
 </html>

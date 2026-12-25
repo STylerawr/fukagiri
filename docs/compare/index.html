@@ -16,11 +16,15 @@ a { color: var(--link); }
 .top h1 { font-size: 18px; margin: 0; }
 .top p { margin: 0; font-size: 14px; color: var(--sub); }
 .top label { font-size: 14px; margin-left: auto; }
-.panes { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.panes { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, var(--split, 50%)) 9px minmax(0, 1fr); }
 .pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.pane + .pane { border-left: 1px solid var(--line); }
-.bar { min-height: 46px; padding: 6px 20px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; background: var(--soft); border-bottom: 1px solid var(--line); font-size: 14px; }
-.bar strong { font-size: 15px; }
+.split { cursor: col-resize; touch-action: none; background: linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat; }
+.split:hover, .split:focus-visible, .split.drag { background: var(--link); outline: none; }
+.dragging { cursor: col-resize; user-select: none; }
+.bar { min-height: 46px; padding: 6px 20px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; background: var(--soft); font-size: 14px; }
+.route { padding: 0 20px 8px; background: var(--soft); border-bottom: 1px solid var(--line); font-size: 13px; line-height: 1.5; }
+.route strong { display: block; font-size: 15px; }
+.route span { color: var(--sub); }
 .bar button { font: inherit; padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); cursor: pointer; }
 .bar button[aria-pressed="true"] { border-color: var(--link); color: var(--link); font-weight: 600; }
 .count { margin-left: auto; font-weight: 600; color: var(--bad); }
@@ -35,31 +39,28 @@ a { color: var(--link); }
 .doc pre { background: var(--soft); padding: 14px; border-radius: 6px; overflow: auto; } .doc pre code { padding: 0; }
 .doc table { display: block; overflow: auto; border-collapse: collapse; overflow-wrap: normal; }
 .doc th, .doc td { border: 1px solid var(--line); padding: 6px 12px; text-align: left; }
+.doc mark { background: #fff3b0; color: #1f2328; padding: .1em 0; } .doc mark code { background: #f1df83; }
 [hidden] { display: none !important; }
 @media (max-width: 760px) {
   .top { padding: 8px 14px; } .top label { margin-left: 0; }
   .panes { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
-  .pane + .pane { border-left: 0; border-top: 2px solid var(--line); }
-  .bar { padding: 6px 14px; } .doc { padding: 14px 14px 24px; }
+  .split { display: none; }
+  .split + .pane { border-top: 2px solid var(--line); }
+  .route { padding: 0 14px 6px; } .bar { padding: 6px 14px; gap: 4px 6px; } .bar button { padding: 3px 7px; font-size: 13px; } .doc { padding: 14px 14px 24px; }
 }
 </style>
 </head>
 <body>
 <header class="top">
   <h1>fukagiri の Before / After</h1>
-  <p>題材は EvidenceMaker の README。<a href="https://github.com/STylerawr/fukagiri/blob/main/docs/examples/evidence-maker/README.md">作り方と注意点</a></p>
+  <p>右の文書ルールと hook は別の経路です。どれも左の Before から作りました。<a href="https://github.com/STylerawr/fukagiri/blob/main/docs/examples/evidence-maker/README.md">作り方と注意点</a></p>
   <label><input type="checkbox" id="sync" checked> スクロールを連動</label>
 </header>
 <main class="panes">
-  <section class="pane" aria-label="元の文書">
-    <div class="bar">
-      <button type="button" data-show="before" aria-pressed="true">Before</button>
-      <button type="button" data-show="formatted" aria-pressed="false">整形だけ</button>
-      <span class="count" data-for="before">違反 27件</span>
-      <span class="count" data-for="formatted" hidden>違反 3件</span>
-    </div>
-    <div class="doc" id="left" tabindex="0">
-      <div data-doc="before"><div class="markdown-heading"><h1 class="heading-element">EvidenceMaker</h1></div>
+  <section class="pane" aria-label="Before">
+    <div class="bar"><span class="count">違反 27件</span></div>
+    <div class="route"><strong>Before</strong><span>元の文書</span></div>
+    <div class="doc" id="left" tabindex="0"><div class="markdown-heading"><h1 class="heading-element">EvidenceMaker</h1></div>
 <p>キーまたはマウスボタン1つでアクティブウィンドウを撮影し、撮影セッションの画像を PDF に出力する、
 Windows と macOS 向けの常駐ツールである。画面の表示は英語が既定で、日本語に切り替えられる。</p>
 <p>仕様と設計は <a href="https://github.com/STylerawr/evidence-maker/blob/aa65baf1d5d55103bda6ace71022d79d5e078920/specs/001-evidence-capture-tool/">specs/001-evidence-capture-tool/</a> にある。
@@ -72,10 +73,11 @@ Windows と macOS 向けの常駐ツールである。画面の表示は英語�
 Mac の python.org 版インストーラには tkinter が含まれる。</li>
 </ul>
 <div class="markdown-heading"><h2 class="heading-element">ビルドと実行</h2></div>
-<div class="highlight highlight-source-shell"><pre>python -m venv .venv
-<span class="pl-c"><span class="pl-c">#</span> Windows: .venv\Scripts\activate      Mac: source .venv/bin/activate</span>
-pip install <span class="pl-c1">.</span>                          <span class="pl-c"><span class="pl-c">#</span> 開発用: pip install -e ".[dev]"</span>
-python -m evidencemaker                <span class="pl-c"><span class="pl-c">#</span> Windows でコンソールを出さない場合: pythonw -m evidencemaker</span></pre></div>
+<pre lang="bash"><code>python -m venv .venv
+# Windows: .venv\Scripts\activate      Mac: source .venv/bin/activate
+pip install .                          # 開発用: pip install -e ".[dev]"
+python -m evidencemaker                # Windows でコンソールを出さない場合: pythonw -m evidencemaker
+</code></pre>
 <p>Windows では、リンク先を <code>C:\path\to\evidence-maker\.venv\Scripts\pythonw.exe -m evidencemaker</code> とした
 ショートカットを作ると、コンソールウィンドウなしで起動できる。</p>
 <p>アプリはタスクトレイ（Windows）またはメニューバー（Mac）に常駐する。
@@ -173,6 +175,155 @@ Windows では、このようなユーティリティが再送したサイドボ
 </table>
 <p>2つの配布物には、別の条件のファイルが含まれる。EvidenceMaker はこれらを import も使用もしない。
 pywin32 には <code>adodbapi</code>（LGPL 2.1）が、ReportLab には DarkGarden フォント（フォント例外付き GPL v2 以降）が含まれる。</p>
+</div>
+  </section>
+  <div class="split" id="split" role="separator" aria-orientation="vertical" aria-label="左右の幅を変える" aria-valuemin="20" aria-valuemax="80" aria-valuenow="50" tabindex="0" title="ドラッグで幅を変更、ダブルクリックで元に戻す"></div>
+  <section class="pane" aria-label="After">
+    <div class="bar">
+      <button type="button" data-show="after" aria-pressed="true">文書ルール</button>
+      <button type="button" data-show="formatted" aria-pressed="false">hook: 整形</button>
+      <button type="button" data-show="haiku" aria-pressed="false">hook: 整形+Haiku</button>
+      <button type="button" id="jump" hidden>変わった文へ</button>
+      <span class="count ok" data-for="after">違反 0件</span>
+      <span class="count" data-for="formatted" hidden>違反 3件</span>
+      <span class="count" data-for="haiku" hidden>違反 2件</span>
+    </div>
+    <div class="route" data-for="after"><strong>文書ルール（スキルを利用）で書き直した場合</strong><span>AI（Claude Sonnet 5.6、Medium）が構成から変える</span></div>
+    <div class="route" data-for="formatted" hidden><strong>hook の整形で直した場合</strong><span>スクリプトが改行と行末スペースだけを直す</span></div>
+    <div class="route" data-for="haiku" hidden><strong>hook の整形と Haiku で直した場合</strong><span>整形に加えて、Haiku が長い文を分割する</span></div>
+    <div class="doc" id="right" tabindex="0">
+      <div data-doc="after"><div class="markdown-heading"><h1 class="heading-element">EvidenceMaker</h1></div>
+<p>EvidenceMaker は、Windows と macOS 向けの常駐ツールである。<br>
+キーまたはマウスボタン1つでアクティブウィンドウを撮影し、撮影セッションの画像を PDF に出力する。<br>
+画面の表示は英語が既定で、日本語に切り替えられる。</p>
+<ul>
+<li>仕様と設計: <a href="https://github.com/STylerawr/evidence-maker/blob/aa65baf1d5d55103bda6ace71022d79d5e078920/specs/001-evidence-capture-tool/">specs/001-evidence-capture-tool/</a>
+</li>
+<li>画面のイメージ: <a href="https://stylerawr.github.io/evidence-maker/mockups/html/index.html" rel="nofollow">UI モックアップ</a>
+</li>
+</ul>
+<p>モックアップは日本語表示で描いたもので、実際の画面の見た目とは完全には一致しない。</p>
+<div class="markdown-heading"><h2 class="heading-element">動作要件</h2></div>
+<ul>
+<li>Windows 10（1809 以降）/ 11、または macOS 14 以降。</li>
+<li>tkinter を使える Python 3.10 以降（<code>python -c "import tkinter"</code> が成功すること）。<br>
+Mac の python.org 版インストーラには tkinter が含まれる。</li>
+</ul>
+<div class="markdown-heading"><h2 class="heading-element">ビルドと実行</h2></div>
+<div class="highlight highlight-source-shell"><pre>python -m venv .venv
+<span class="pl-c"><span class="pl-c">#</span> Windows: .venv\Scripts\activate      Mac: source .venv/bin/activate</span>
+pip install <span class="pl-c1">.</span>                          <span class="pl-c"><span class="pl-c">#</span> 開発用: pip install -e ".[dev]"</span>
+python -m evidencemaker                <span class="pl-c"><span class="pl-c">#</span> Windows でコンソールを出さない場合: pythonw -m evidencemaker</span></pre></div>
+<p>Windows では、ショートカットからコンソールウィンドウなしで起動できる。<br>
+そのショートカットのリンク先は <code>C:\path\to\evidence-maker\.venv\Scripts\pythonw.exe -m evidencemaker</code> とする。</p>
+<p>アプリはタスクトレイ（Windows）またはメニューバー（Mac）に常駐する。<br>
+初回起動時は初期設定の画面が開くので、撮影キーを登録して保存する。<br>
+同時に起動できるのは1つだけである。</p>
+<div class="markdown-heading"><h3 class="heading-element">テスト</h3></div>
+<p>ロジック層のテストは <code>pytest tests/unit</code> で実行する。<br>
+Windows では、管理者として起動したターミナルで実行すること。<br>
+シンボリックリンクを作るテストが1つあり、Windows では管理者権限がないと作成できないためである。</p>
+<p>OS に依存する挙動は、<a href="https://github.com/STylerawr/evidence-maker/blob/aa65baf1d5d55103bda6ace71022d79d5e078920/specs/001-evidence-capture-tool/quickstart.md">quickstart.md</a> のシナリオに沿って手動で確認する。</p>
+<p>Windows の自動確認には、<code>tools\win_scenarios.py</code> と、デスクトップを操作するエージェント向けの確認手順書がある。<br>
+<a href="https://github.com/STylerawr/evidence-maker/blob/aa65baf1d5d55103bda6ace71022d79d5e078920/specs/001-evidence-capture-tool/quickstart.md">quickstart.md</a> の「Automated checks on Windows (test mode)」を参照。</p>
+<div class="markdown-heading"><h3 class="heading-element">テストモード</h3></div>
+<p>環境変数 <code>EVIDENCEMAKER_TEST_MODE=1</code> を設定すると、アプリの動作が次のように変わる。</p>
+<ul>
+<li>ソフトウェアが合成したキーとクリックも受け付ける（Windows）。</li>
+<li>各 PNG の保存時刻を、設定フォルダの <code>timing.log</code> に記録する。</li>
+</ul>
+<p>自動確認のためだけのモードであり、通常の利用では設定しないこと。</p>
+<div class="markdown-heading"><h2 class="heading-element">Mac の権限</h2></div>
+<p>EvidenceMaker には、「システム設定」→「プライバシーとセキュリティ」で次の2つの権限が必要である。</p>
+<ul>
+<li>
+<strong>画面収録</strong>：ウィンドウを撮影するために使う。</li>
+<li>
+<strong>アクセシビリティ</strong>：撮影キーを検知し、そのキーが他のアプリに届かないようにするために使う。</li>
+</ul>
+<p>venv から実行する場合、macOS は起動元のアプリ（ターミナルなど）または Python の実行ファイルに権限を与える。<br>
+許可した後は、EvidenceMaker を終了して起動し直す。<br>
+設定画面には現在の状態が表示され、該当する項目を開くボタンもある。</p>
+<p>macOS や Python の更新後などに、状態が「未許可」のままになることがある。<br>
+このように権限を再取得する場合は、次の手順で行う。</p>
+<ol>
+<li>両方の一覧から、該当の項目を「−」ボタンで削除する。</li>
+<li>「+」ボタンで追加し直し、スイッチを入れる。</li>
+<li>アプリを再起動する。</li>
+</ol>
+<div class="markdown-heading"><h2 class="heading-element">既知の制限</h2></div>
+<div class="markdown-heading"><h3 class="heading-element">Windows の管理者権限アプリ</h3></div>
+<p>管理者として実行中のアプリが前面にある間は、キーの押下を検知できない。<br>
+そのため撮影されず、通知も出ない。<br>
+これは OS の制限である。</p>
+<div class="markdown-heading"><h3 class="heading-element">マウス専用ソフト</h3></div>
+<p>マウスメーカーのドライバーなどのユーティリティは、サイドボタンを変換してから EvidenceMaker に渡すことがある。<br>
+変換先は、「戻る」やキーの組み合わせである。</p>
+<p>サイドボタンを登録できない、または撮影できない場合は、ユーティリティ側の設定を変える。<br>
+そのボタンを「既定」や「何もしない」に設定し、サイドボタンのまま届くようにする。</p>
+<p>Windows では、このようなユーティリティが再送したサイドボタンと中ボタンは受け付ける。<br>
+ただし、ソフトウェアが合成したキーは無視する。<br>
+そのため、ボタンに F13 などのキーを割り当てる方法は、マウス自体がそのキーを送る場合にしか使えない。<br>
+本体のオンボードメモリを使う場合などが該当する。</p>
+<div class="markdown-heading"><h3 class="heading-element">A3 の PDF の印刷（1ページ3枚）</h3></div>
+<p>A4 用紙に印刷するには「用紙に合わせる」が必要になり、画像と文字が約71%に縮小される。<br>
+主に A4 で印刷する PDF では、1ページの枚数を2枚にすること。</p>
+<div class="markdown-heading"><h2 class="heading-element">ファイル</h2></div>
+<p>撮影した画像は、保存先の下に <code>&lt;案件&gt;/&lt;HHMMSS&gt;/NNNN_HHMMSS.png</code> として保存される。<br>
+保存先の既定は <code>Documents/EvidenceMaker</code> である。</p>
+<p>設定とエラーログ（<code>errors.log</code>）は、ユーザーごとの設定フォルダに保存される。<br>
+詳しくは <a href="https://github.com/STylerawr/evidence-maker/blob/aa65baf1d5d55103bda6ace71022d79d5e078920/specs/001-evidence-capture-tool/contracts/settings-schema.md">settings-schema.md</a> を参照。</p>
+<div class="markdown-heading"><h2 class="heading-element">ライセンス</h2></div>
+<p>EvidenceMaker は MIT License（<a href="https://github.com/STylerawr/evidence-maker/blob/aa65baf1d5d55103bda6ace71022d79d5e078920/LICENSE">LICENSE</a>）で公開する。<br>
+下表の依存ライブラリのライセンス全文は <a href="https://github.com/STylerawr/evidence-maker/blob/aa65baf1d5d55103bda6ace71022d79d5e078920/THIRD_PARTY_LICENSES.md">THIRD_PARTY_LICENSES.md</a> にある。<br>
+全文は「バージョン情報」画面にも表示される。</p>
+<table>
+<thead>
+<tr>
+<th>パッケージ</th>
+<th>ライセンス</th>
+<th>使用する OS</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pillow</td>
+<td>MIT-CMU</td>
+<td>両方</td>
+</tr>
+<tr>
+<td>ReportLab</td>
+<td>BSD</td>
+<td>両方</td>
+</tr>
+<tr>
+<td>charset-normalizer</td>
+<td>MIT</td>
+<td>両方</td>
+</tr>
+<tr>
+<td>pywin32</td>
+<td>PSF / BSD-style</td>
+<td>Windows</td>
+</tr>
+<tr>
+<td>pyobjc-core と pyobjc の各フレームワーク（Cocoa、CoreMedia、Quartz、ScreenCaptureKit）</td>
+<td>MIT</td>
+<td>Mac</td>
+</tr>
+<tr>
+<td>rumps</td>
+<td>BSD-3-Clause</td>
+<td>Mac</td>
+</tr>
+</tbody>
+</table>
+<p>2つの配布物には、別の条件のファイルが含まれる。<br>
+EvidenceMaker はこれらを import も使用もしない。</p>
+<ul>
+<li>pywin32：<code>adodbapi</code>（LGPL 2.1）</li>
+<li>ReportLab：DarkGarden フォント（フォント例外付き GPL v2 以降）</li>
+</ul>
 </div>
       <div data-doc="formatted" hidden><div class="markdown-heading"><h1 class="heading-element">EvidenceMaker</h1></div>
 <p>キーまたはマウスボタン1つでアクティブウィンドウを撮影し、撮影セッションの画像を PDF に出力する、
@@ -294,25 +445,17 @@ Windows では、このようなユーティリティが再送したサイドボ
 EvidenceMaker はこれらを import も使用もしない。<br>
 pywin32 には <code>adodbapi</code>（LGPL 2.1）が、ReportLab には DarkGarden フォント（フォント例外付き GPL v2 以降）が含まれる。</p>
 </div>
-    </div>
-  </section>
-  <section class="pane" aria-label="書き直した文書">
-    <div class="bar"><strong>After（文書ルールで書き直し）</strong><span class="count ok">違反 0件</span></div>
-    <div class="doc" id="right" tabindex="0"><div class="markdown-heading"><h1 class="heading-element">EvidenceMaker</h1></div>
-<p>EvidenceMaker は、撮影した画面を PDF にまとめる、Windows と macOS 向けの常駐ツールである。<br>
-キーまたはマウスボタン1つで、アクティブウィンドウを撮影できる。</p>
-<ul>
-<li>画面の表示：英語が既定で、日本語に切り替えられる。</li>
-<li>仕様と設計：<a href="https://github.com/STylerawr/evidence-maker/blob/aa65baf1d5d55103bda6ace71022d79d5e078920/specs/001-evidence-capture-tool/">specs/001-evidence-capture-tool/</a>
-</li>
-<li>画面のイメージ：<a href="https://stylerawr.github.io/evidence-maker/mockups/html/index.html" rel="nofollow">UI モックアップ</a><br>
-日本語表示で描いたもので、実際の画面の見た目とは完全には一致しない。</li>
-</ul>
+      <div data-doc="haiku" hidden><div class="markdown-heading"><h1 class="heading-element">EvidenceMaker</h1></div>
+<p>キーまたはマウスボタン1つでアクティブウィンドウを撮影し、撮影セッションの画像を PDF に出力する、
+Windows と macOS 向けの常駐ツールである。<br>
+画面の表示は英語が既定で、日本語に切り替えられる。</p>
+<p>仕様と設計は <a href="https://github.com/STylerawr/evidence-maker/blob/aa65baf1d5d55103bda6ace71022d79d5e078920/specs/001-evidence-capture-tool/">specs/001-evidence-capture-tool/</a> にある。<br>
+画面のイメージは <a href="https://stylerawr.github.io/evidence-maker/mockups/html/index.html" rel="nofollow">UI モックアップ</a> で見られる。<br>
+モックアップは日本語表示で描いたもので、実際の画面の見た目とは完全には一致しない。</p>
 <div class="markdown-heading"><h2 class="heading-element">動作要件</h2></div>
 <ul>
-<li>Windows 10（1809 以降）/ 11、または macOS 14 以降</li>
-<li>tkinter を使える Python 3.10 以降<br>
-<code>python -c "import tkinter"</code> が成功すれば使える。<br>
+<li>Windows 10（1809 以降）/ 11、または macOS 14 以降。</li>
+<li>tkinter を使える Python 3.10 以降（<code>python -c "import tkinter"</code> が成功すること）。<br>
 Mac の python.org 版インストーラには tkinter が含まれる。</li>
 </ul>
 <div class="markdown-heading"><h2 class="heading-element">ビルドと実行</h2></div>
@@ -320,122 +463,62 @@ Mac の python.org 版インストーラには tkinter が含まれる。</li>
 <span class="pl-c"><span class="pl-c">#</span> Windows: .venv\Scripts\activate      Mac: source .venv/bin/activate</span>
 pip install <span class="pl-c1">.</span>                          <span class="pl-c"><span class="pl-c">#</span> 開発用: pip install -e ".[dev]"</span>
 python -m evidencemaker                <span class="pl-c"><span class="pl-c">#</span> Windows でコンソールを出さない場合: pythonw -m evidencemaker</span></pre></div>
-<ul>
-<li>アプリは、タスクトレイ（Windows）またはメニューバー（Mac）に常駐する。</li>
-<li>初回起動時は初期設定の画面が開く。<br>
-撮影キーを登録して保存する。</li>
-<li>同時に起動できるのは1つだけである。</li>
-</ul>
-<p>Windows では、ショートカットを作るとコンソールウィンドウなしで起動できる。<br>
-リンク先は次のとおりにする。</p>
-<pre lang="text"><code>C:\path\to\evidence-maker\.venv\Scripts\pythonw.exe -m evidencemaker
-</code></pre>
-<div class="markdown-heading"><h3 class="heading-element">テスト</h3></div>
-<table>
-<thead>
-<tr>
-<th>対象</th>
-<th>確認方法</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>ロジック層</td>
-<td>
-<code>pytest tests/unit</code> を実行する</td>
-</tr>
-<tr>
-<td>OS に依存する挙動</td>
-<td>
-<a href="https://github.com/STylerawr/evidence-maker/blob/aa65baf1d5d55103bda6ace71022d79d5e078920/specs/001-evidence-capture-tool/quickstart.md">quickstart.md</a> のシナリオに沿って手動で確認する</td>
-</tr>
-<tr>
-<td>Windows の自動確認</td>
-<td>
-<code>tools\win_scenarios.py</code> と、デスクトップを操作するエージェント向けの確認手順書を使う</td>
-</tr>
-</tbody>
-</table>
-<ul>
-<li>Windows では、<code>pytest</code> を<strong>管理者として起動したターミナル</strong>で実行する。<br>
-シンボリックリンクを作るテストが1つあり、管理者権限がないと作成できないためである。</li>
-<li>Windows の自動確認は、<code>quickstart.md</code> の「Automated checks on Windows (test mode)」を参照。</li>
-</ul>
+<p>Windows では、リンク先を <code>C:\path\to\evidence-maker\.venv\Scripts\pythonw.exe -m evidencemaker</code> とした
+ショートカットを作ると、コンソールウィンドウなしで起動できる。</p>
+<p>アプリはタスクトレイ（Windows）またはメニューバー（Mac）に常駐する。<br>
+初回起動時は初期設定の画面が開くので、撮影キーを登録して保存する。<br>
+同時に起動できるのは1つだけである。</p>
+<p>ロジック層のテストは <code>pytest tests/unit</code> で実行する。<br>
+Windows では、管理者として起動したターミナルで実行すること。<br>
+シンボリックリンクを作るテストが1つあり、Windows では管理者権限がないと作成できないためである。<br>
+OS に依存する挙動は、<a href="https://github.com/STylerawr/evidence-maker/blob/aa65baf1d5d55103bda6ace71022d79d5e078920/specs/001-evidence-capture-tool/quickstart.md">quickstart.md</a> のシナリオに沿って手動で確認する。</p>
+<p>Windows の自動確認には、<code>tools\win_scenarios.py</code> と、デスクトップを操作するエージェント向けの確認手順書がある。<br>
+<a href="https://github.com/STylerawr/evidence-maker/blob/aa65baf1d5d55103bda6ace71022d79d5e078920/specs/001-evidence-capture-tool/quickstart.md">quickstart.md</a> の「Automated checks on Windows (test mode)」を参照。</p>
 <div class="markdown-heading"><h3 class="heading-element">テストモード</h3></div>
-<p>自動確認のためだけのモードである。<br>
-<strong>通常の利用では設定しないこと。</strong></p>
-<p>環境変数 <code>EVIDENCEMAKER_TEST_MODE=1</code> を設定すると、次の動作が加わる。</p>
-<ul>
-<li>ソフトウェアが合成したキーとクリックも受け付ける（Windows）。</li>
-<li>各 PNG の保存時刻を、設定フォルダの <code>timing.log</code> に記録する。</li>
-</ul>
+<p>環境変数 <code>EVIDENCEMAKER_TEST_MODE=1</code> を設定すると、アプリはソフトウェアが合成したキーとクリックも受け付け（Windows）、
+各 PNG の保存時刻を設定フォルダの <code>timing.log</code> に記録する。<br>
+自動確認のためだけのモードであり、通常の利用では設定しないこと。</p>
 <div class="markdown-heading"><h2 class="heading-element">Mac の権限</h2></div>
-<p>「システム設定」→「プライバシーとセキュリティ」で、次の2つの権限が必要である。</p>
+<p>EvidenceMaker には、「システム設定」→「プライバシーとセキュリティ」で次の2つの権限が必要である。</p>
 <ul>
 <li>
 <strong>画面収録</strong>：ウィンドウを撮影するために使う。</li>
 <li>
 <strong>アクセシビリティ</strong>：撮影キーを検知し、そのキーが他のアプリに届かないようにするために使う。</li>
 </ul>
-<p>許可した後は、EvidenceMaker を終了して起動し直す。<br>
+<p>venv から実行する場合、macOS は起動元のアプリ（ターミナルなど）または Python の実行ファイルに権限を与える。<br>
+許可した後は、EvidenceMaker を終了して起動し直す。<br>
 設定画面には現在の状態が表示され、該当する項目を開くボタンもある。</p>
-<p>venv から実行する場合、macOS は次のどちらかに権限を与える。</p>
-<ul>
-<li>起動元のアプリ（ターミナルなど）</li>
-<li>Python の実行ファイル</li>
-</ul>
-<div class="markdown-heading"><h3 class="heading-element">権限を再取得する場合</h3></div>
-<p>macOS や Python の更新後や、状態が「未許可」のままになる場合などは、次の手順で行う。</p>
+<p>権限を再取得する場合（macOS や Python の更新後、状態が「未許可」のままになる場合など）は、次の手順で行う。</p>
 <ol>
 <li>両方の一覧から、該当の項目を「−」ボタンで削除する。</li>
 <li>「+」ボタンで追加し直し、スイッチを入れる。</li>
 <li>アプリを再起動する。</li>
 </ol>
 <div class="markdown-heading"><h2 class="heading-element">既知の制限</h2></div>
-<div class="markdown-heading"><h3 class="heading-element">Windows の管理者権限アプリ</h3></div>
-<p>管理者として実行中のアプリが前面にある間は、キーの押下を検知できない。<br>
-そのため撮影されず、通知も出ない。<br>
-これは OS の制限である。</p>
-<div class="markdown-heading"><h3 class="heading-element">マウス専用ソフト</h3></div>
-<p>サイドボタンを登録できない、または撮影できない場合がある。<br>
-マウスメーカーのドライバーなどのユーティリティが、ボタンを変換してから渡すことがあるためである。<br>
-変換先は、「戻る」やキーの組み合わせである。</p>
 <ul>
-<li>対処：ユーティリティ側で、そのボタンを「既定」や「何もしない」に設定する。<br>
-サイドボタンのまま届くようにするためである。</li>
-<li>Windows で受け付けるもの：ユーティリティが再送したサイドボタンと中ボタン</li>
-<li>Windows で無視するもの：ソフトウェアが合成したキー</li>
-<li>F13 などのキーの割り当て：マウス自体がそのキーを送る場合だけ使える。<br>
-本体のオンボードメモリを使う場合などである。</li>
+<li>
+<strong>Windows の管理者権限アプリ</strong>：管理者として実行中のアプリが前面にある間は、キーの押下を検知できない。<br>
+そのため撮影されず、通知も出ない。<br>
+これは OS の制限である。</li>
+<li>
+<strong>マウス専用ソフト</strong>：マウスメーカーのドライバーなどのユーティリティは、サイドボタンを「戻る」やキーの組み合わせに変換してから
+EvidenceMaker に渡すことがある。<br>
+サイドボタンを登録できない、または撮影できない場合は、ユーティリティ側でそのボタンを
+「既定」や「何もしない」に設定し、サイドボタンのまま届くようにする。<br>
+Windows では、このようなユーティリティが再送したサイドボタンと中ボタンは受け付けるが、ソフトウェアが合成したキーは無視する。<br>
+ボタンに F13 などのキーを割り当てる方法が使えるのは、マウス自体がそのキーを送る場合（本体のオンボードメモリを使う場合など）だけである。</li>
+<li>
+<strong>A3 の PDF の印刷</strong>（1ページ3枚）：A4 用紙に印刷するには「用紙に合わせる」が必要になり、画像と文字が約71%に縮小される。<br>
+主に A4 で印刷する PDF では、1ページの枚数を2枚にすること。</li>
 </ul>
-<div class="markdown-heading"><h3 class="heading-element">A3 の PDF の印刷（1ページ3枚）</h3></div>
-<p>A4 用紙に印刷するには「用紙に合わせる」が必要になり、画像と文字が約71%に縮小される。<br>
-主に A4 で印刷する PDF では、1ページの枚数を2枚にすること。</p>
 <div class="markdown-heading"><h2 class="heading-element">ファイル</h2></div>
-<table>
-<thead>
-<tr>
-<th>種類</th>
-<th>保存先</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>撮影した画像</td>
-<td>保存先の下の <code>&lt;案件&gt;/&lt;HHMMSS&gt;/NNNN_HHMMSS.png</code>
-</td>
-</tr>
-<tr>
-<td>設定とエラーログ（<code>errors.log</code>）</td>
-<td>ユーザーごとの設定フォルダ</td>
-</tr>
-</tbody>
-</table>
-<p>画像の保存先は、既定では <code>Documents/EvidenceMaker</code> である。<br>
+<p>撮影した画像は、保存先（既定は <code>Documents/EvidenceMaker</code>）の下に <code>&lt;案件&gt;/&lt;HHMMSS&gt;/NNNN_HHMMSS.png</code> として保存される。<br>
+設定とエラーログ（<code>errors.log</code>）は、ユーザーごとの設定フォルダに保存される。<br>
 詳しくは <a href="https://github.com/STylerawr/evidence-maker/blob/aa65baf1d5d55103bda6ace71022d79d5e078920/specs/001-evidence-capture-tool/contracts/settings-schema.md">settings-schema.md</a> を参照。</p>
 <div class="markdown-heading"><h2 class="heading-element">ライセンス</h2></div>
 <p>EvidenceMaker は MIT License（<a href="https://github.com/STylerawr/evidence-maker/blob/aa65baf1d5d55103bda6ace71022d79d5e078920/LICENSE">LICENSE</a>）で公開する。<br>
-下表の依存ライブラリのライセンス全文は <a href="https://github.com/STylerawr/evidence-maker/blob/aa65baf1d5d55103bda6ace71022d79d5e078920/THIRD_PARTY_LICENSES.md">THIRD_PARTY_LICENSES.md</a> にある。<br>
+下表の依存ライブラリのライセンス全文は <a href="https://github.com/STylerawr/evidence-maker/blob/aa65baf1d5d55103bda6ace71022d79d5e078920/THIRD_PARTY_LICENSES.md">THIRD_PARTY_LICENSES.md</a> にあり、
 「バージョン情報」画面にも表示される。</p>
 <table>
 <thead>
@@ -479,12 +562,11 @@ python -m evidencemaker                <span class="pl-c"><span class="pl-c">#</
 </tbody>
 </table>
 <p>2つの配布物には、別の条件のファイルが含まれる。<br>
-EvidenceMaker はこれらを import も使用もしない。</p>
-<ul>
-<li>pywin32：<code>adodbapi</code>（LGPL 2.1）</li>
-<li>ReportLab：DarkGarden フォント（フォント例外付き GPL v2 以降）</li>
-</ul>
+EvidenceMaker はこれらを import も使用もしない。<br>
+<mark>pywin32 には <code>adodbapi</code>（LGPL 2.1）が含まれる。</mark><br>
+<mark>ReportLab には DarkGarden フォント（フォント例外付き GPL v2 以降）が含まれる。</mark></p>
 </div>
+    </div>
   </section>
 </main>
 <script>
@@ -520,8 +602,37 @@ document.querySelectorAll("[data-show]").forEach(btn => btn.addEventListener("cl
   document.querySelectorAll("[data-show]").forEach(b => b.setAttribute("aria-pressed", String(b === btn)));
   document.querySelectorAll("[data-doc]").forEach(d => { d.hidden = d.dataset.doc !== name; });
   document.querySelectorAll("[data-for]").forEach(c => { c.hidden = c.dataset.for !== name; });
-  if (sync.checked) follow(right, left);
+  document.getElementById("jump").hidden = name !== "haiku";
+  if (sync.checked) follow(left, right);
 }));
+document.getElementById("jump").addEventListener("click", () => {
+  active = right;
+  right.scrollTop += right.querySelector("mark").getBoundingClientRect().top - right.getBoundingClientRect().top - right.clientHeight / 3;
+});
+const split = document.getElementById("split"), panes = document.querySelector(".panes");
+let ratio = 50;
+function setRatio(v) {
+  ratio = Math.min(80, Math.max(20, v));
+  panes.style.setProperty("--split", ratio + "%");
+  split.setAttribute("aria-valuenow", String(Math.round(ratio)));
+  if (sync.checked) follow(active, active === left ? right : left);
+}
+split.addEventListener("pointerdown", e => {
+  if (e.button !== 0) return;
+  split.setPointerCapture(e.pointerId);
+  split.classList.add("drag"); document.body.classList.add("dragging");
+});
+split.addEventListener("pointermove", e => {
+  if (!split.hasPointerCapture(e.pointerId)) return;
+  const box = panes.getBoundingClientRect();
+  setRatio((e.clientX - box.left) / box.width * 100);
+});
+split.addEventListener("lostpointercapture", () => { split.classList.remove("drag"); document.body.classList.remove("dragging"); });
+split.addEventListener("dblclick", () => setRatio(50));
+split.addEventListener("keydown", e => {
+  const step = { ArrowLeft: -2, ArrowRight: 2 }[e.key];
+  if (step) { e.preventDefault(); setRatio(ratio + step); }
+});
 </script>
 </body>
 </html>
