@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fukagiri の Before / After</title>
+<style>
+:root { color-scheme: light dark; --bg: #fff; --fg: #1f2328; --sub: #59636e; --line: #d1d9e0; --soft: #f6f8fa; --link: #0969da; --bad: #b42318; --good: #1a7f37; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0d1117; --fg: #f0f6fc; --sub: #9198a1; --line: #3d444d; --soft: #151b23; --link: #4493f8; --bad: #ff8f85; --good: #3fb950; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: var(--bg); color: var(--fg); font: 16px/1.6 -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", Meiryo, sans-serif; }
+a { color: var(--link); }
+.top { padding: 12px 20px; display: flex; flex-wrap: wrap; gap: 4px 24px; align-items: center; border-bottom: 1px solid var(--line); }
+.top h1 { font-size: 18px; margin: 0; }
+.top p { margin: 0; font-size: 14px; color: var(--sub); }
+.top label { font-size: 14px; margin-left: auto; }
+.panes { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.pane + .pane { border-left: 1px solid var(--line); }
+.bar { min-height: 46px; padding: 6px 20px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; background: var(--soft); border-bottom: 1px solid var(--line); font-size: 14px; }
+.bar strong { font-size: 15px; }
+.bar button { font: inherit; padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); cursor: pointer; }
+.bar button[aria-pressed="true"] { border-color: var(--link); color: var(--link); font-weight: 600; }
+.count { margin-left: auto; font-weight: 600; color: var(--bad); }
+.count.ok { color: var(--good); }
+.doc { flex: 1; min-height: 0; overflow: auto; padding: 20px 24px 40px; overflow-wrap: anywhere; }
+.doc:focus-visible, button:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }
+.doc h1, .doc h2 { padding-bottom: .3em; border-bottom: 1px solid var(--line); line-height: 1.3; }
+.doc h1 { font-size: 1.8em; margin: 0 0 16px; } .doc h2 { font-size: 1.4em; margin: 24px 0 16px; } .doc h3 { font-size: 1.15em; margin: 24px 0 12px; }
+.doc p, .doc ul, .doc ol, .doc table, .doc pre { margin: 0 0 16px; }
+.doc ul, .doc ol { padding-left: 1.6em; } .doc li + li { margin-top: 4px; }
+.doc code { background: var(--soft); padding: .15em .35em; border-radius: 5px; font-size: 85%; }
+.doc pre { background: var(--soft); padding: 14px; border-radius: 6px; overflow: auto; } .doc pre code { padding: 0; }
+.doc table { display: block; overflow: auto; border-collapse: collapse; overflow-wrap: normal; }
+.doc th, .doc td { border: 1px solid var(--line); padding: 6px 12px; text-align: left; }
+[hidden] { display: none !important; }
+@media (max-width: 760px) {
+  .top { padding: 8px 14px; } .top label { margin-left: 0; }
+  .panes { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+  .pane + .pane { border-left: 0; border-top: 2px solid var(--line); }
+  .bar { padding: 6px 14px; } .doc { padding: 14px 14px 24px; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>fukagiri の Before / After</h1>
+  <p>題材は EvidenceMaker の README。<a href="https://github.com/STylerawr/fukagiri/blob/main/docs/examples/evidence-maker/README.md">作り方と注意点</a></p>
+  <label><input type="checkbox" id="sync" checked> スクロールを連動</label>
+</header>
+<main class="panes">
+  <section class="pane" aria-label="元の文書">
+    <div class="bar">
+      <button type="button" data-show="before" aria-pressed="true">Before</button>
+      <button type="button" data-show="formatted" aria-pressed="false">整形だけ</button>
+      <span class="count" data-for="before">違反 {{before_count}}件</span>
+      <span class="count" data-for="formatted" hidden>違反 {{formatted_count}}件</span>
+    </div>
+    <div class="doc" id="left" tabindex="0">
+      <div data-doc="before">{{before}}</div>
+      <div data-doc="formatted" hidden>{{formatted}}</div>
+    </div>
+  </section>
+  <section class="pane" aria-label="書き直した文書">
+    <div class="bar"><strong>After（文書ルールで書き直し）</strong><span class="count ok">違反 {{after_count}}件</span></div>
+    <div class="doc" id="right" tabindex="0">{{after}}</div>
+  </section>
+</main>
+<script>
+const left = document.getElementById("left"), right = document.getElementById("right");
+const sync = document.getElementById("sync");
+// 長さが違う文書を揃えるため、両方にある h2 の位置を目印にして、その間を比例で合わせる
+function marks(el) {
+  const top = el.getBoundingClientRect().top - el.scrollTop;
+  const map = new Map();
+  el.querySelectorAll("h2").forEach(h => { if (h.offsetParent) map.set(h.textContent.trim(), h.getBoundingClientRect().top - top - 12); });
+  return map;
+}
+function follow(from, to) {
+  const a = marks(from), b = marks(to);
+  const maxA = from.scrollHeight - from.clientHeight, maxB = to.scrollHeight - to.clientHeight;
+  const pts = [[0, 0]];
+  for (const [k, v] of a) if (b.has(k) && v < maxA && b.get(k) < maxB) pts.push([v, b.get(k)]);
+  pts.push([maxA, maxB]);
+  const y = Math.min(from.scrollTop, maxA);
+  let i = 1;
+  while (i < pts.length - 1 && y > pts[i][0]) i++;
+  const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+  to.scrollTop = x1 > x0 ? y0 + (y1 - y0) * (y - x0) / (x1 - x0) : y1;
+}
+let active = left;
+for (const el of [left, right]) {
+  for (const ev of ["pointerenter", "pointerdown", "touchstart", "wheel", "focus"]) el.addEventListener(ev, () => { active = el; }, { passive: true });
+  el.addEventListener("scroll", () => { if (sync.checked && active === el) follow(el, el === left ? right : left); }, { passive: true });
+}
+sync.addEventListener("change", () => { if (sync.checked) follow(active, active === left ? right : left); });
+document.querySelectorAll("[data-show]").forEach(btn => btn.addEventListener("click", () => {
+  const name = btn.dataset.show;
+  document.querySelectorAll("[data-show]").forEach(b => b.setAttribute("aria-pressed", String(b === btn)));
+  document.querySelectorAll("[data-doc]").forEach(d => { d.hidden = d.dataset.doc !== name; });
+  document.querySelectorAll("[data-for]").forEach(c => { c.hidden = c.dataset.for !== name; });
+  if (sync.checked) follow(right, left);
+}));
+</script>
+</body>
+</html>
