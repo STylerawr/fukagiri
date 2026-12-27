@@ -11,13 +11,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        python-version: ["3.8", "3.13"]
-        exclude:
-          # actions/setup-python does not ship prebuilt Python 3.8 for ARM64 macOS runners.
-          # Python 3.8 compatibility is still verified on ubuntu-latest and windows-latest.
-          - os: macos-latest
+        include:
+          - os: ubuntu-24.04
             python-version: "3.8"
+          - os: ubuntu-latest
+            python-version: "3.13"
+          - os: macos-latest
+            python-version: "3.13"
+          - os: windows-latest
+            python-version: "3.8"
+          - os: windows-latest
+            python-version: "3.13"
 
     steps:
       - uses: actions/checkout@v4

@@ -51,7 +51,7 @@ class HookTestCase(unittest.TestCase):
         return path
 
     def doc_path(self, rel):
-        return os.path.join(self.project, rel)
+        return os.path.normpath(os.path.join(self.project, rel))
 
     def write_doc(self, rel, text):
         path = self.doc_path(rel)
