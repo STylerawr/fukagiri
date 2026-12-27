@@ -48,11 +48,14 @@ def _parse(stdout):
 def request_splits(items, cfg, env):
     """claude を呼び、番号ごとの分割案を返す。失敗したら例外を出す。"""
     binary = env.get("FUKAGIRI_CLAUDE_BIN") or "claude"
+    child_env = dict(env)
+    child_env["FUKAGIRI_INNER"] = "1"
+    resolved = shutil.which(binary, path=child_env.get("PATH"))
+    if resolved:
+        binary = resolved
     prompt = PROMPT.format(max=cfg["max_chars"],
                            items="\n".join("{}. {}".format(n + 1, s) for n, s in enumerate(items)))
     args = [binary, "-p", "--model", cfg["model"], "--tools", "", "--no-session-persistence"]
-    child_env = dict(env)
-    child_env["FUKAGIRI_INNER"] = "1"
     workdir = tempfile.mkdtemp(prefix="fukagiri-")
     try:
         proc = subprocess.run(args, input=prompt.encode("utf-8"), stdout=subprocess.PIPE,

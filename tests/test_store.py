@@ -2,6 +2,7 @@ import json
 import os
 import stat
 import time
+import unittest
 
 from helpers import HookTestCase
 from fukagiri_lib import store
@@ -18,9 +19,10 @@ class StoreTest(HookTestCase):
         recs = self.st.read("s1")
         self.assertEqual([r["tool"] for r in recs], ["Bash", "Grep"])
         path = self.st.session_path("s1")
-        self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
-        self.assertEqual(stat.S_IMODE(os.stat(self.home).st_mode), 0o700)
-        self.assertEqual(stat.S_IMODE(os.stat(os.path.dirname(path)).st_mode), 0o700)
+        if os.name != "nt":
+            self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
+            self.assertEqual(stat.S_IMODE(os.stat(self.home).st_mode), 0o700)
+            self.assertEqual(stat.S_IMODE(os.stat(os.path.dirname(path)).st_mode), 0o700)
 
     def test_broken_lines_are_skipped(self):
         self.st.append("s1", {"kind": "exec", "tool": "Bash"})
@@ -66,6 +68,7 @@ class StoreTest(HookTestCase):
         self.assertFalse(os.path.exists(self.st.session_path("old")))
         self.assertTrue(os.path.exists(self.st.session_path("new")))
 
+    @unittest.skipIf(os.name == "nt", "POSIX permissions only")
     def test_existing_loose_permissions_are_tightened(self):
         os.makedirs(os.path.join(self.home, "sessions"))
         os.chmod(self.home, 0o755)
@@ -76,3 +79,20 @@ class StoreTest(HookTestCase):
         self.st.append("s1", {"kind": "exec"})
         self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
         self.assertEqual(stat.S_IMODE(os.stat(self.home).st_mode), 0o700)
+
+    def test_windows_reserved_session_id_is_sanitized(self):
+        path = self.st.session_path("CON")
+        self.assertEqual(os.path.basename(path), "_CON.jsonl")
+        path2 = self.st.session_path("nul.")
+        self.assertEqual(os.path.basename(path2), "_nul.jsonl")
+
+    def test_append_works_without_fchmod_on_windows(self):
+        from unittest import mock
+        from fukagiri_lib import platform_util
+        with mock.patch.object(platform_util, "is_windows", return_value=True):
+            with mock.patch.object(os, "fchmod", side_effect=AssertionError("fchmod must not run on Windows"),
+                                   create=True):
+                self.st.append("win-1", {"kind": "exec", "tool": "Bash"})
+        recs = self.st.read("win-1")
+        self.assertEqual(len(recs), 1)
+

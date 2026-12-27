@@ -73,3 +73,13 @@ class ConfigTest(HookTestCase):
         self.env["FUKAGIRI_CONFIG"] = other
         cfg, _ = self.load()
         self.assertEqual(cfg["mode"], "fix")
+
+    def test_utf8_bom_config(self):
+        path = os.path.join(self.project, ".claude", "fukagiri.json")
+        with open(path, "w", encoding="utf-8-sig") as f:
+            json.dump({"mode": "fix", "max_chars": 70}, f)
+        cfg, warnings = self.load()
+        self.assertEqual(cfg["mode"], "fix")
+        self.assertEqual(cfg["max_chars"], 70)
+        self.assertEqual(warnings, [])
+

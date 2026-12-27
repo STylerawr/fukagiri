@@ -2,7 +2,9 @@
 
 import json
 import os
+import tempfile
 
+from . import platform_util
 from .checks import RULE_LABELS
 
 FIX_KEYS = ("newline", "length", "trailing_spaces")
@@ -25,7 +27,7 @@ def _path(st):
 def load(st):
     data = json.loads(json.dumps(EMPTY))
     try:
-        with open(_path(st), encoding="utf-8") as f:
+        with open(_path(st), encoding="utf-8-sig") as f:
             loaded = json.load(f)
     except (OSError, ValueError):
         return data
@@ -58,12 +60,19 @@ def update(st, result):
     _add(data["fixes_applied"], result.fixes_applied)
     _add(data["fixes_rejected"], result.fixes_rejected)
     path = _path(st)
-    tmp = path + ".tmp"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False)
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, path)
+    fd, tmp = tempfile.mkstemp(prefix=".stats-", dir=st.home)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        platform_util.set_posix_mode(tmp, 0o600)
+        platform_util.atomic_replace(tmp, path)
+    except Exception:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+        raise
 
 
 def render(data):

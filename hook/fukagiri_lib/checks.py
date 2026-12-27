@@ -2,7 +2,7 @@
 
 from collections import namedtuple
 
-from . import fixer, markdown, sentences
+from . import fixer, markdown, platform_util, sentences
 
 Violation = namedtuple("Violation", "rule line detail")
 
@@ -26,10 +26,11 @@ def paragraphs(lines):
     次の行は新しい段落を始める: 本文でない行の後、リストや引用の記号で始まる行、
     前の行が句点か行末の半角スペース2つで終わる場合。
     """
-    kinds = markdown.classify(lines)
+    clean = [line.rstrip("\r") for line in lines]
+    kinds = markdown.classify(clean)
     paras = []
     cur = []
-    for i, line in enumerate(lines):
+    for i, line in enumerate(clean):
         if kinds[i] != "text":
             if cur:
                 paras.append(cur)
@@ -37,8 +38,8 @@ def paragraphs(lines):
             continue
         prefix, _ = sentences.split_prefix(line)
         starts_new = (not cur or bool(prefix.strip())
-                      or lines[cur[-1]].rstrip().endswith("。")
-                      or lines[cur[-1]].endswith("  "))
+                      or clean[cur[-1]].rstrip().endswith("。")
+                      or clean[cur[-1]].endswith("  "))
         if starts_new:
             if cur:
                 paras.append(cur)
@@ -51,7 +52,8 @@ def paragraphs(lines):
 
 
 def check_format(text, max_chars, trailing_spaces=True):
-    lines = text.split("\n")
+    body, _ = platform_util.strip_bom(text)
+    lines = platform_util.split_lines(body)
     out = []
     kinds = markdown.classify(lines)
     # 句点後の改行
@@ -64,7 +66,7 @@ def check_format(text, max_chars, trailing_spaces=True):
             out.append(Violation("newline", i + 1, _snippet(pieces[1])))
     # 改行として表示するための、行末の半角スペース2つ
     if trailing_spaces:
-        for i in fixer.soft_break_indexes([line.rstrip("\r") for line in lines]):
+        for i in fixer.soft_break_indexes(lines):
             out.append(Violation("trailing_spaces", i + 1, _snippet(lines[i])))
     # 1文の文字数
     for para in paragraphs(lines):
@@ -93,7 +95,8 @@ def check_verification(text, records, research_turn):
     """「確認方法」の欠落と、照合できないコマンドを返す。"""
     from . import matching
 
-    lines = text.split("\n")
+    body, _ = platform_util.strip_bom(text)
+    lines = platform_util.split_lines(body)
     out = []
     if not matching.has_verification_section(lines):
         if research_turn:

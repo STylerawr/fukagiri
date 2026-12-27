@@ -1,5 +1,6 @@
 import os
 import sys
+import unittest
 
 from helpers import HookTestCase, fake_claude
 
@@ -57,7 +58,8 @@ class FixTest(HookTestCase):
 
     def test_us3_s5_file_changed_during_check(self):
         path = self.write_with_record("docs/reports/a.md", "前文。" + LONG + "\n")
-        body = ("open(%r, 'w', encoding='utf-8').write('別の内容。\\n')\n" % path) + GOOD
+        body = ("with open(%r, 'w', encoding='utf-8', newline='\\n') as _f:\n"
+                "    _f.write('別の内容。\\n')\n" % path) + GOOD
         out = self.check(extra_env=self.fake(body))
         self.assertEqual(self.read_doc("docs/reports/a.md"), "別の内容。\n")
         self.assertIn("上書き", out["systemMessage"])
@@ -76,7 +78,7 @@ class FixTest(HookTestCase):
 
     def test_no_ai_call_when_no_long_sentence(self):
         marker = os.path.join(self.tmp, "called")
-        body = "open(%r, 'w').write('x')\nprint('{}')\n" % marker
+        body = "with open(%r, 'w') as _f:\n    _f.write('x')\nprint('{}')\n" % marker
         self.write_with_record("docs/reports/a.md", "一。二。\n")
         self.check(extra_env=self.fake(body))
         self.assertFalse(os.path.exists(marker))
@@ -86,11 +88,25 @@ class FixTest(HookTestCase):
         self.check()
         self.assertEqual(self.read_doc("notes/a.md"), "一。二。\n")
 
+    @unittest.skipIf(os.name == "nt", "POSIX mode bits only")
     def test_file_mode_preserved(self):
         path = self.write_with_record("docs/reports/a.md", "一。二。\n")
         os.chmod(path, 0o640)
         self.check()
         self.assertEqual(os.stat(path).st_mode & 0o777, 0o640)
+
+    def test_bom_and_mixed_crlf_preserved_with_split(self):
+        raw = "\ufeff---\nt: a。b。\n---\r\n前文。" + LONG + "\n"
+        path = self.doc_path("docs/reports/bom.md")
+        with open(path, "wb") as f:
+            f.write(raw.encode("utf-8"))
+        self.record("Write", {"file_path": path})
+        self.check(extra_env=self.fake(GOOD))
+        with open(path, "rb") as f:
+            got = f.read().decode("utf-8")
+        self.assertTrue(got.startswith("\ufeff---\r\nt: a。b。\r\n---\r\n"))
+        self.assertIn("前文。  \r\nキャッシュは有効だが、TTLが未設定である。  \r\nそのため、", got)
+
 
 
 class FixAtomicityTest(HookTestCase):

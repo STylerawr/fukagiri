@@ -1,0 +1,53 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  unittest:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python-version: ["3.8", "3.13"]
+        exclude:
+          # actions/setup-python does not ship prebuilt Python 3.8 for ARM64 macOS runners.
+          # Python 3.8 compatibility is still verified on ubuntu-latest and windows-latest.
+          - os: macos-latest
+            python-version: "3.8"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Run unittest
+        run: python -m unittest discover -s tests -v
+
+      - name: Run unittest on Windows with PYTHONUTF8=0
+        if: runner.os == 'Windows'
+        env:
+          PYTHONUTF8: "0"
+        run: python -m unittest discover -s tests -v
+
+      - name: Check README formatting with fukagiri
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.13'
+        env:
+          PYTHONPATH: hook
+        run: |
+          python -c '
+          import sys
+          from fukagiri_lib.checks import check_format
+          text = open("README.md", encoding="utf-8").read()
+          violations = check_format(text, 80)
+          print("README.md violations:", len(violations))
+          for v in violations:
+              print(" ", v)
+          sys.exit(1 if violations else 0)
+          '

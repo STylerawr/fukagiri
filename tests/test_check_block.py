@@ -122,3 +122,19 @@ class BlockTest(HookTestCase):
         self.write_with_record("docs/reports/r.md", rep)
         out = self.check()
         self.assertNotIn("SECRETVALUE1", out["reason"])
+
+    def test_powershell_is_research_turn_and_verifies_commands(self):
+        self.record("PowerShell", {"command": "Get-ChildItem C:\\src"})
+        self.write_with_record("docs/reports/r.md", REPORT_NO_SECTION)
+        self.assertEqual(self.check().get("decision"), "block")
+
+        self.prompt_id = "prompt-ps-ok"
+        ps_doc = "# 調査\n\n確認した[確認1]。\n\n## 確認方法\n\n```powershell\nGet-ChildItem C:\\src\n```\n"
+        self.record("PowerShell", {"command": "cd C:\\repo; Get-ChildItem C:\\src"})
+        self.write_with_record("docs/reports/r2.md", ps_doc)
+        self.assertNotIn("decision", self.check())
+
+        self.prompt_id = "prompt-ps-miss"
+        self.write_with_record("docs/reports/r3.md", ps_doc)
+        self.assertEqual(self.check().get("decision"), "block")
+
