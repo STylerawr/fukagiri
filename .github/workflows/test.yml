@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    # Weekly Monday 09:00 JST (00:00 UTC)
+    - cron: "0 0 * * 1"
+  workflow_dispatch:
 
 jobs:
   unittest:
@@ -15,8 +19,6 @@ jobs:
           - os: ubuntu-24.04
             python-version: "3.8"
           - os: ubuntu-latest
-            python-version: "3.13"
-          - os: macos-15-intel
             python-version: "3.13"
           - os: windows-latest
             python-version: "3.8"
@@ -55,3 +57,17 @@ jobs:
               print(" ", v)
           sys.exit(1 if violations else 0)
           '
+
+  unittest-macos:
+    if: github.event_name != 'pull_request'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Run unittest
+        run: python -m unittest discover -s tests -v
