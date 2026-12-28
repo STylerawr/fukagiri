@@ -96,3 +96,68 @@ class StoreTest(HookTestCase):
         recs = self.st.read("win-1")
         self.assertEqual(len(recs), 1)
 
+    def test_concurrent_multiprocess_append_has_no_corruption(self):
+        import subprocess
+        import sys
+        from helpers import HOOK_DIR
+
+        workers = 8
+        per_worker = 8
+        worker_code = (
+            "import os, sys\n"
+            "sys.path.insert(0, {!r})\n"
+            "from fukagiri_lib import store\n"
+            "wid = int(sys.argv[1])\n"
+            "n = int(sys.argv[2])\n"
+            "st = store.Store(os.environ)\n"
+            "for i in range(n):\n"
+            "    st.append('concurrent-s1', {{\n"
+            "        'kind': 'exec', 'tool': 'PowerShell', 'worker': wid, 'seq': i,\n"
+            "        'command': 'Get-Content -Path src/auth.py -Encoding utf8 # 日本語テスト',\n"
+            "        'digests': ['a' * 64, 'b' * 64],\n"
+            "    }})\n"
+        ).format(HOOK_DIR)
+
+        procs = [
+            subprocess.Popen(
+                [sys.executable, "-c", worker_code, str(wid), str(per_worker)],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                env=self.env,
+            )
+            for wid in range(workers)
+        ]
+        results = []
+        for proc in procs:
+            _, err = proc.communicate(timeout=30)
+            results.append((proc.returncode, err.decode("utf-8", errors="replace")))
+        for code, err in results:
+            self.assertEqual(code, 0, err)
+
+        path = self.st.session_path("concurrent-s1")
+        self.assertTrue(os.path.exists(path + ".lock"))
+        with open(path, encoding="utf-8") as f:
+            raw_lines = [line for line in f if line.strip()]
+        self.assertEqual(len(raw_lines), workers * per_worker)
+        parsed = [json.loads(line) for line in raw_lines]
+        seen = {(r["worker"], r["seq"]) for r in parsed}
+        expected = {(w, i) for w in range(workers) for i in range(per_worker)}
+        self.assertEqual(seen, expected)
+
+    def test_retention_removes_sidecar_lock_file(self):
+        self.st.append("old", {"kind": "exec"})
+        self.st.append("new", {"kind": "exec"})
+        old_path = self.st.session_path("old")
+        new_path = self.st.session_path("new")
+        self.assertTrue(os.path.exists(old_path + ".lock"))
+        self.assertTrue(os.path.exists(new_path + ".lock"))
+        old = time.time() - 8 * 86400
+        os.utime(old_path, (old, old))
+        removed = self.st.cleanup(7)
+        self.assertEqual(removed, 1)
+        self.assertFalse(os.path.exists(old_path))
+        self.assertFalse(os.path.exists(old_path + ".lock"))
+        self.assertTrue(os.path.exists(new_path))
+        self.assertTrue(os.path.exists(new_path + ".lock"))
+
+

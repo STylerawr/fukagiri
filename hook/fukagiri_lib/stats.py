@@ -52,27 +52,28 @@ def _add(d, other):
 
 def update(st, result):
     st.ensure()
-    data = load(st)
-    data["docs_checked"] += result.docs_checked
-    data["docs_with_violations"] += result.docs_with_violations
-    data["blocks"] += result.blocks
-    _add(data["violations"], result.violations)
-    _add(data["fixes_applied"], result.fixes_applied)
-    _add(data["fixes_rejected"], result.fixes_rejected)
     path = _path(st)
-    fd, tmp = tempfile.mkstemp(prefix=".stats-", dir=st.home)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False)
-        platform_util.set_posix_mode(tmp, 0o600)
-        platform_util.atomic_replace(tmp, path)
-    except Exception:
-        if os.path.exists(tmp):
-            try:
-                os.remove(tmp)
-            except OSError:
-                pass
-        raise
+    with platform_util.file_lock(path + ".lock"):
+        data = load(st)
+        data["docs_checked"] += result.docs_checked
+        data["docs_with_violations"] += result.docs_with_violations
+        data["blocks"] += result.blocks
+        _add(data["violations"], result.violations)
+        _add(data["fixes_applied"], result.fixes_applied)
+        _add(data["fixes_rejected"], result.fixes_rejected)
+        fd, tmp = tempfile.mkstemp(prefix=".stats-", dir=st.home)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False)
+            platform_util.set_posix_mode(tmp, 0o600)
+            platform_util.atomic_replace(tmp, path)
+        except Exception:
+            if os.path.exists(tmp):
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+            raise
 
 
 def render(data):

@@ -129,3 +129,99 @@ class PlatformUtilTest(unittest.TestCase):
                 self.assertEqual(m_chmod.call_count, 0)
         with open(target_file, "rb") as f:
             self.assertEqual(f.read(), b"hello\n")
+
+    def test_file_lock_mutual_exclusion_and_timeout(self):
+        import subprocess
+        import sys
+
+        lock_path = os.path.join(self.tmp, "shared.lock")
+        holder_code = (
+            "import sys\n"
+            "sys.path.insert(0, {!r})\n"
+            "from fukagiri_lib import platform_util as P\n"
+            "with P.file_lock({!r}, timeout=5.0):\n"
+            "    sys.stdout.write('LOCKED\\n')\n"
+            "    sys.stdout.flush()\n"
+            "    sys.stdin.readline()\n"
+        ).format(HOOK_DIR, lock_path)
+
+        proc = subprocess.Popen(
+            [sys.executable, "-c", holder_code],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            ready = proc.stdout.readline().strip()
+            if ready != "LOCKED":
+                self.fail("holder did not acquire lock: {!r} stderr={!r}".format(ready, proc.stderr.read()))
+            with self.assertRaises(TimeoutError):
+                with P.file_lock(lock_path, timeout=0.08, poll_interval=0.01):
+                    pass
+        finally:
+            try:
+                proc.stdin.write("release\n")
+                proc.stdin.flush()
+            except OSError:
+                pass
+            proc.communicate(timeout=5)
+        self.assertEqual(proc.returncode, 0)
+
+        # 解放後は即座に取得できる
+        with P.file_lock(lock_path, timeout=1.0):
+            pass
+
+    def test_file_lock_windows_msvcrt_retry_and_unlock(self):
+        lock_path = os.path.join(self.tmp, "win.lock")
+        calls = []
+
+        class FakeMsvcrt(object):
+            LK_NBLCK = 2
+            LK_UNLCK = 0
+
+            @staticmethod
+            def locking(fd, mode, nbytes):
+                calls.append((mode, nbytes))
+                if mode == FakeMsvcrt.LK_NBLCK and len(calls) < 3:
+                    raise PermissionError("locked")
+
+        with mock.patch.object(P, "is_windows", return_value=True):
+            with mock.patch.object(P, "msvcrt", FakeMsvcrt):
+                with mock.patch.object(os, "fchmod", side_effect=AssertionError("no fchmod on Windows"),
+                                       create=True):
+                    with P.file_lock(lock_path, timeout=1.0, poll_interval=0.001):
+                        pass
+
+        self.assertEqual(
+            calls,
+            [
+                (FakeMsvcrt.LK_NBLCK, 1),
+                (FakeMsvcrt.LK_NBLCK, 1),
+                (FakeMsvcrt.LK_NBLCK, 1),
+                (FakeMsvcrt.LK_UNLCK, 1),
+            ],
+        )
+
+    def test_file_lock_windows_msvcrt_timeout(self):
+        lock_path = os.path.join(self.tmp, "win-timeout.lock")
+        calls = []
+
+        class FakeMsvcrt(object):
+            LK_NBLCK = 2
+            LK_UNLCK = 0
+
+            @staticmethod
+            def locking(fd, mode, nbytes):
+                calls.append(mode)
+                raise PermissionError("still locked")
+
+        with mock.patch.object(P, "is_windows", return_value=True):
+            with mock.patch.object(P, "msvcrt", FakeMsvcrt):
+                with self.assertRaises(TimeoutError):
+                    with P.file_lock(lock_path, timeout=0.05, poll_interval=0.01):
+                        pass
+
+        self.assertGreaterEqual(len(calls), 1)
+        self.assertNotIn(FakeMsvcrt.LK_UNLCK, calls)
+

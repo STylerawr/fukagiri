@@ -1,11 +1,23 @@
-"""OS 差異の吸収(標準入出力 UTF-8、パス正規化、権限、アトミック置換、予約名)。"""
+"""OS 差異の吸収(標準入出力 UTF-8、パス正規化、権限、ロック、アトミック置換、予約名)。"""
 
+import contextlib
+import errno
 import ntpath
 import os
 import posixpath
 import re
 import sys
 import time
+
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
+
+try:
+    import msvcrt
+except ImportError:
+    msvcrt = None
 
 _MSYS_DRIVE = re.compile(r"^/([A-Za-z])(?:/(.*))?$")
 _WIN_RESERVED = frozenset(
@@ -148,6 +160,77 @@ def open_private_append(path):
             os.close(fd)
             raise
     return fd
+
+
+_LOCK_RETRY_ERRNOS = frozenset(
+    {
+        None,
+        errno.EACCES,
+        errno.EAGAIN,
+        getattr(errno, "EWOULDBLOCK", errno.EAGAIN),
+        getattr(errno, "EDEADLK", errno.EACCES),
+    }
+)
+
+
+@contextlib.contextmanager
+def file_lock(lock_path, timeout=5.0, poll_interval=0.01):
+    """ロックファイルで排他制御する。Windows は msvcrt、POSIX は fcntl を使う。"""
+    win = is_windows()
+    flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0)
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            fd = os.open(lock_path, flags, 0o600)
+            break
+        except PermissionError:
+            if not win or time.monotonic() >= deadline:
+                raise
+            time.sleep(poll_interval)
+    locked = False
+    try:
+        if not win and hasattr(os, "fchmod"):
+            os.fchmod(fd, 0o600)
+        if win:
+            if msvcrt is not None:
+                while True:
+                    try:
+                        os.lseek(fd, 0, os.SEEK_SET)
+                        msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                        locked = True
+                        break
+                    except OSError as e:
+                        if e.errno not in _LOCK_RETRY_ERRNOS:
+                            raise
+                        if time.monotonic() >= deadline:
+                            raise TimeoutError("file lock timed out: {}".format(lock_path))
+                        time.sleep(poll_interval)
+        else:
+            if fcntl is not None:
+                while True:
+                    try:
+                        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        locked = True
+                        break
+                    except OSError as e:
+                        if e.errno not in _LOCK_RETRY_ERRNOS:
+                            raise
+                        if time.monotonic() >= deadline:
+                            raise TimeoutError("file lock timed out: {}".format(lock_path))
+                        time.sleep(poll_interval)
+        yield
+    finally:
+        try:
+            if locked:
+                if win:
+                    if msvcrt is not None:
+                        os.lseek(fd, 0, os.SEEK_SET)
+                        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+                else:
+                    if fcntl is not None:
+                        fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
 
 
 def set_posix_mode(path, mode):

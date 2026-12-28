@@ -34,11 +34,16 @@ class Store(object):
     def append(self, session_id, obj):
         self.ensure()
         path = self.session_path(session_id)
-        fd = platform_util.open_private_append(path)
-        try:
-            os.write(fd, (json.dumps(obj, ensure_ascii=False) + "\n").encode("utf-8"))
-        finally:
-            os.close(fd)
+        payload = (json.dumps(obj, ensure_ascii=False) + "\n").encode("utf-8")
+        with platform_util.file_lock(path + ".lock"):
+            fd = platform_util.open_private_append(path)
+            try:
+                view = memoryview(payload)
+                while view:
+                    written = os.write(fd, view)
+                    view = view[written:]
+            finally:
+                os.close(fd)
 
     def read(self, session_id):
         path = self.session_path(session_id)
@@ -116,6 +121,10 @@ class Store(object):
                 if os.stat(path).st_mtime < limit:
                     os.remove(path)
                     removed += 1
+                    try:
+                        os.remove(path + ".lock")
+                    except OSError:
+                        pass
             except OSError:
                 continue
         return removed
