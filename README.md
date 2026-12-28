@@ -284,14 +284,21 @@ macOS と Linux では、権限をディレクトリ700、ファイル600にし�
 - この確認で見つかった4件を直し、Claude Code 2.1.358 でもう一度確かめました(2026-12-25)。  
   結果は [`2026-12-25-再確認.md`](docs/reports/2026-12-25-再確認.md) にあります。
 
+Windows ネイティブの Claude Code 2.1.358 と Python 3.12.3 でも、主な動作を確かめました(2026-12-28)。  
+手順は [`quickstart.md`](specs/002-windows-support/quickstart.md) にあります。
+
+- 対話画面で `detect` と `fix` の両方を確認し、警告や `stats` に文字化けが出ないことを確かめました。
+- UTF-8 BOM 付きの設定読み込み、未実行コマンドの差し戻し、改行修正、本物の Haiku による文分割が動きました。
+- `PowerShell` ツールは `tool_input.command` で記録され、Grep・Glob との並列実行でも破損なく照合できました。
+
 ### 未確認の事項
 
-- 未確認: Windows ネイティブの実機での Claude Code との連携。  
-  `PowerShell` ツールや `claude.cmd` の確認手順は [`quickstart.md`](specs/002-windows-support/quickstart.md) にあります。
+- 未確認: npm 版 Claude Code(`claude.cmd`)経由での Haiku 分割起動。  
+  Windows 実機はネイティブ版(`claude.exe`)で確認しました。
 - 未確認: 本物のモデルが、文書を書く前にスキルを呼ぶ割合。  
   測り方は [`quickstart.md`](specs/001-writing-rules-hook/quickstart.md) の確認Dにあります。
-- 未確認: 対話画面での警告の見え方。  
-  実機の確認は `claude -p` で行いました。
+- 未確認: WSL2 での対話画面における警告の見え方。  
+  WSL2 の確認は `claude -p` で行い、対話画面は Windows 実機で確認しました。
 - 未確認: macOS と、WSL2 以外の Linux の実機での動作。
 - 未確認: `detect` モードが行末の半角スペースの不足を警告する動作の、実機での確認。  
   模擬入力の自動テストでは確かめました。
@@ -304,7 +311,7 @@ macOS と Linux では、権限をディレクトリ700、ファイル600にし�
 python3 -m unittest discover -s tests -v
 ```
 
-仕様と計画は [`specs/001-writing-rules-hook/`](specs/001-writing-rules-hook/) にあります。  
+仕様と計画は [`specs/001-writing-rules-hook/`](specs/001-writing-rules-hook/) と [`specs/002-windows-support/`](specs/002-windows-support/) にあります。  
 GitHub Spec Kit の手順で作っています。
 
 ## このREADMEの確認方法
