@@ -57,7 +57,7 @@ class FindingsTest(HookTestCase):
 
     def test_blocking_stop_does_not_call_ai(self):
         marker = os.path.join(self.tmp, "called")
-        body = "open(%r, 'w').write('x')\nprint('{}')\n" % marker
+        body = "with open(%r, 'w') as _f:\n    _f.write('x')\nprint('{}')\n" % marker
         self.write_with_record("docs/reports/r.md", REPORT_EXTRA + LONG + "\n")
         out = self.check(extra_env={"FUKAGIRI_CLAUDE_BIN": fake_claude(self.tmp, body)})
         self.assertEqual(out["decision"], "block")

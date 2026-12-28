@@ -1,9 +1,10 @@
-"""セッションごとの記録(JSON Lines)とターンの状態。権限は 700/600。"""
+"""セッションごとの記録(JSON Lines)とターンの状態。POSIX では権限 700/600。"""
 
 import json
 import os
-import re
 import time
+
+from . import platform_util
 
 
 def default_home(env):
@@ -14,8 +15,7 @@ def default_home(env):
 
 
 def _ensure_dir(path):
-    os.makedirs(path, mode=0o700, exist_ok=True)
-    os.chmod(path, 0o700)
+    platform_util.ensure_private_dir(path)
 
 
 class Store(object):
@@ -28,19 +28,22 @@ class Store(object):
         _ensure_dir(self.sessions_dir)
 
     def session_path(self, session_id):
-        safe = re.sub(r"[^A-Za-z0-9_.\-]", "_", str(session_id or "unknown"))
-        safe = safe.lstrip(".") or "unknown"
+        safe = platform_util.sanitize_filename(session_id)
         return os.path.join(self.sessions_dir, safe + ".jsonl")
 
     def append(self, session_id, obj):
         self.ensure()
         path = self.session_path(session_id)
-        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
-        try:
-            os.fchmod(fd, 0o600)
-            os.write(fd, (json.dumps(obj, ensure_ascii=False) + "\n").encode("utf-8"))
-        finally:
-            os.close(fd)
+        payload = (json.dumps(obj, ensure_ascii=False) + "\n").encode("utf-8")
+        with platform_util.file_lock(path + ".lock"):
+            fd = platform_util.open_private_append(path)
+            try:
+                view = memoryview(payload)
+                while view:
+                    written = os.write(fd, view)
+                    view = view[written:]
+            finally:
+                os.close(fd)
 
     def read(self, session_id):
         path = self.session_path(session_id)
@@ -118,6 +121,10 @@ class Store(object):
                 if os.stat(path).st_mtime < limit:
                     os.remove(path)
                     removed += 1
+                    try:
+                        os.remove(path + ".lock")
+                    except OSError:
+                        pass
             except OSError:
                 continue
         return removed

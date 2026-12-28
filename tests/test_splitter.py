@@ -18,16 +18,20 @@ class SplitterTest(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def env(self, body):
-        return {"FUKAGIRI_CLAUDE_BIN": fake_claude(self.tmp, body), "PATH": os.environ.get("PATH", "")}
+        env = {k: v for k, v in os.environ.items() if not k.startswith("FUKAGIRI_")}
+        env["FUKAGIRI_CLAUDE_BIN"] = fake_claude(self.tmp, body)
+        return env
 
     def test_us5_s3_call_arguments_and_env(self):
         log = os.path.join(self.tmp, "log.json")
-        body = ("json.dump({'argv': sys.argv[1:], 'inner': os.environ.get('FUKAGIRI_INNER'),"
-                " 'cwd': os.getcwd(), 'stdin': sys.stdin.read()}, open(%r, 'w'))\n"
+        body = ("with open(%r, 'w', encoding='utf-8') as _f:\n"
+                "    json.dump({'argv': sys.argv[1:], 'inner': os.environ.get('FUKAGIRI_INNER'),"
+                " 'cwd': os.getcwd(), 'stdin': sys.stdin.read()}, _f, ensure_ascii=False)\n"
                 "print(json.dumps({'1': ['短い。']}))\n") % log
         splitter.request_splits(["長い文。"], self.cfg, self.env(body))
         import json
-        got = json.load(open(log))
+        with open(log, encoding="utf-8") as f:
+            got = json.load(f)
         self.assertEqual(got["argv"], ["-p", "--model", "haiku", "--tools", "", "--no-session-persistence"])
         self.assertEqual(got["inner"], "1")
         self.assertNotEqual(os.path.realpath(got["cwd"]), os.path.realpath(os.getcwd()))
@@ -85,3 +89,15 @@ class SplitterTest(unittest.TestCase):
         body = "print('```json')\nprint(json.dumps({'1': ['一。', '二。']}))\nprint('```')\n"
         res = splitter.split_long_sentences(["一。二。"], self.cfg, self.env(body))
         self.assertEqual(res.accepted, {0: ["一。", "二。"]})
+
+    def test_resolves_binary_via_shutil_which(self):
+        from unittest import mock
+        import subprocess
+        fake_res = mock.Mock(returncode=0, stdout=b'{"1": ["a", "b"]}', stderr=b"")
+        with mock.patch("shutil.which", return_value="C:\\npm\\claude.cmd") as m_which, \
+                mock.patch.object(subprocess, "run", return_value=fake_res) as m_run:
+            data = splitter.request_splits(["長い文。"], self.cfg, {"PATH": "C:\\npm"})
+        self.assertEqual(data, {"1": ["a", "b"]})
+        m_which.assert_called_once_with("claude", path="C:\\npm")
+        self.assertEqual(m_run.call_args[0][0][0], "C:\\npm\\claude.cmd")
+

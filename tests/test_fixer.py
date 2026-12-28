@@ -44,3 +44,14 @@ class FixerTest(unittest.TestCase):
 
     def test_crlf_kept(self):
         self.assertEqual(fix_newlines("一。二。\r\n", True), "一。  \r\n二。\r\n")
+
+    def test_mixed_crlf_and_lf_handled_safely(self):
+        self.assertEqual(fix_newlines("一。二。\r\n三。四。\n", True),
+                         "一。  \r\n二。  \r\n三。  \r\n四。\r\n")
+
+    def test_utf8_bom_preserved_with_frontmatter(self):
+        src = "\ufeff---\nt: a。b。\n---\n一。二。\n"
+        want = "\ufeff---\nt: a。b。\n---\n一。  \n二。\n"
+        self.assertEqual(fix_newlines(src, True), want)
+        self.assertEqual(fix_newlines(want, True), want)
+

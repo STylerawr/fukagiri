@@ -49,7 +49,7 @@ def load_config(project_dir, env):
     if not os.path.exists(path):
         return cfg, warnings
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8-sig") as f:
             data = json.load(f)
     except (OSError, ValueError, UnicodeDecodeError) as e:
         warnings.append("設定ファイルを読めないため初期値を使います({}: {})".format(

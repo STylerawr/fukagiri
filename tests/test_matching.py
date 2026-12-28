@@ -108,3 +108,40 @@ class VerifyTest(unittest.TestCase):
         self.assertTrue(M.has_verification_section(doc("x")))
         self.assertTrue(M.has_verification_section("# a\n### 確認方法\n".split("\n")))
         self.assertFalse(M.has_verification_section("# a\n確認方法は省く。\n".split("\n")))
+
+    def test_windows_case_and_msys_search_digest(self):
+        d1 = M.search_digest("Grep", "foo", "C:\\Repo\\Src\\Auth", "*.py", "C:\\Repo", windows=True)
+        d2 = M.search_digest("Grep", "foo", "src/auth", "*.py", "c:/repo", windows=True)
+        d3 = M.search_digest("Grep", "foo", "/c/repo/src/auth", "*.py", "/c/Repo", windows=True)
+        self.assertEqual(d1, d2)
+        self.assertEqual(d2, d3)
+        # cwd と一致するパスは空扱い(ケース違いでも一致)
+        d_root1 = M.search_digest("Grep", "foo", None, None, "C:\\Repo", windows=True)
+        d_root2 = M.search_digest("Grep", "foo", "c:/repo", None, "C:\\Repo", windows=True)
+        self.assertEqual(d_root1, d_root2)
+
+    def test_powershell_segments_and_backtick_continuation(self):
+        self.assertEqual(
+            M.split_segments("Get-ChildItem C:\\src\\; git status && echo 'a;b'", shell="powershell"),
+            ["Get-ChildItem C:\\src\\", "git status", "echo 'a;b'"],
+        )
+        self.assertEqual(
+            M.normalize("PS> Get-ChildItem `\n  -Path C:\\src", shell="powershell"),
+            "Get-ChildItem -Path C:\\src",
+        )
+
+    def test_powershell_code_blocks_verified(self):
+        ps_rec = {"tool": "PowerShell", "cwd": CWD,
+                  "digests": M.command_digests("Get-ChildItem C:\\src\\; Select-String foo C:\\src\\a.py",
+                                               shell="powershell")}
+        body = "```powershell\nGet-ChildItem `\n  C:\\src\\\nSelect-String foo C:\\src\\a.py\n```\n"
+        self.assertEqual(self.unverified(doc(body), [ps_rec]), [])
+        body_pwsh = "```pwsh\nGet-ChildItem C:\\other\\\n```\n"
+        self.assertEqual(self.unverified(doc(body_pwsh), [ps_rec]), ["Get-ChildItem C:\\other\\"])
+        # パイプの部分一致は引き続き禁止
+        ps_pipe = {"tool": "PowerShell", "cwd": CWD,
+                   "digests": M.command_digests("Get-ChildItem C:\\src | Measure-Object", shell="powershell")}
+        self.assertEqual(self.unverified(doc("```ps1\nGet-ChildItem C:\\src\n```\n"), [ps_pipe]),
+                         ["Get-ChildItem C:\\src"])
+
+

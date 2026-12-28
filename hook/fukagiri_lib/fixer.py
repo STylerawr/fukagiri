@@ -2,7 +2,7 @@
 
 import re
 
-from . import markdown, sentences
+from . import markdown, platform_util, sentences
 
 _MARKER = re.compile(r"[-*+]|\d+[.)]")
 
@@ -21,8 +21,9 @@ def _quote_depth(prefix):
 
 
 def _split_text(text):
-    nl = "\r\n" if "\r\n" in text else "\n"
-    return text.split(nl), nl
+    body, has_bom = platform_util.strip_bom(text)
+    nl = "\r\n" if "\r\n" in body else "\n"
+    return platform_util.split_lines(body), nl, has_bom
 
 
 def fix_newlines(text, trailing_spaces):
@@ -31,7 +32,7 @@ def fix_newlines(text, trailing_spaces):
 
 def fix_newlines_counted(text, trailing_spaces):
     """(直した本文, 句点で分けた行の数, 行末に半角スペースを足した行の数) を返す。"""
-    lines, nl = _split_text(text)
+    lines, nl, has_bom = _split_text(text)
     split_lines = 0
     kinds = markdown.classify(lines)
     hard = "  " if trailing_spaces else ""
@@ -58,7 +59,8 @@ def fix_newlines_counted(text, trailing_spaces):
     added = 0
     if trailing_spaces:
         out, added = _add_soft_breaks(out)
-    return nl.join(out), split_lines, added
+    prefix_bom = "\ufeff" if has_bom else ""
+    return prefix_bom + nl.join(out), split_lines, added
 
 
 def soft_break_indexes(lines):

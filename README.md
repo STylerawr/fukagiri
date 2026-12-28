@@ -62,10 +62,12 @@ DBの更新後も古い値が残ります。
 
 必要なものは2つです。
 
-- macOS、Linux、WSL2 のどれか
+- macOS、Linux、WSL2、Windows(ネイティブ)のどれか
 - Python 3.8 以上(外部ライブラリは使いません)
 
 次の手順は、導入先のプロジェクトのルートで行います。
+
+### macOS / Linux / WSL2
 
 1. このリポジトリを置いた場所を指定します。
 
@@ -96,6 +98,38 @@ DBの更新後も古い値が残ります。
    - `PostToolUse`
    - `PostToolUseFailure`
    - `Stop`
+
+4. Claude Code を起動し直します。
+
+### Windows(PowerShell)
+
+事前に `python --version` で Python 3.8 以上が動くことを確かめてください。
+
+1. このリポジトリを置いた場所を指定します。
+
+   ```powershell
+   $FUKAGIRI = "C:\path\to\fukagiri"
+   ```
+
+2. hook と文書ルールを写します。
+
+   ```powershell
+   New-Item -ItemType Directory -Force -Path .claude\hooks, .claude\rules, .claude\skills | Out-Null
+   Copy-Item -Recurse -Force "$FUKAGIRI\hook" .claude\hooks\fukagiri
+   Copy-Item -Force "$FUKAGIRI\.claude\rules\writing-rules.md" .claude\rules\writing-rules.md
+   Copy-Item -Recurse -Force "$FUKAGIRI\.claude\skills\fukagiri-writing" .claude\skills\
+   ```
+
+3. `.claude\settings.json` に hook を登録します。  
+   ファイルがまだなければ、Windows 用の [`examples/settings.windows.json`](examples/settings.windows.json) を写します。
+
+   ```powershell
+   Copy-Item -Force "$FUKAGIRI\examples\settings.windows.json" .claude\settings.json
+   ```
+
+   - `python` が見つからない、または Microsoft Store が開く環境があります。  
+     その場合は `command` を `"py"` にし、`args` の先頭に `"-3"` を足してください。
+   - macOS や Linux と混在するリポジトリでは、OS 違いの設定を `.claude/settings.local.json` に書いて上書きできます。
 
 4. Claude Code を起動し直します。
 
@@ -189,8 +223,8 @@ DBの更新後も古い値が残ります。
 照合するのは、「確認方法」の見出しの節だけです。  
 テスト手順など、ほかの節のコマンドは照合しません。
 
-- `bash` のコードブロックにある各コマンドを照合します。  
-  行末の `\` による行継続はつなげます。
+- `bash` と `powershell` のコードブロックにある各コマンドを照合します。  
+  行末の `\`(PowerShell は `` ` ``)による行継続はつなげます。
 - 実行したコマンドの全体と一致すれば通します。  
   `&&`、`||`、`;` で区切った一部分との一致でも通します。
 - パイプ(`|`)でつないだコマンドは、全体が一致する必要があります。
@@ -205,13 +239,15 @@ DBの更新後も古い値が残ります。
 python3 .claude/hooks/fukagiri/fukagiri.py stats
 ```
 
+Windows では `python .claude\hooks\fukagiri\fukagiri.py stats` を実行します。
+
 検査した文書の数、違反があった文書の割合、規則ごとの件数を表示します。  
 文書は、ターンを閉じるときの状態で1ターンに1回だけ数えます。
 
 ## ログと秘密情報
 
-ログは `~/.claude/fukagiri/` に置きます。  
-権限は、ディレクトリが700、ファイルが600です。
+ログは `~/.claude/fukagiri/` に置きます(Windows では `%USERPROFILE%\.claude\fukagiri\`)。  
+macOS と Linux では、権限をディレクトリ700、ファイル600にします。
 
 - コマンドと検索条件は、秘密情報を `***` に置き換えてから書きます。
 - 照合のために、置き換える前の値の SHA-256 だけを残します。
@@ -228,8 +264,9 @@ python3 .claude/hooks/fukagiri/fukagiri.py stats
 
 ### 制限
 
-- Windows ネイティブは対象外です。  
-  起動されても何もせずに終わり、作業は止めません。
+- Windows では、ログのアクセス権(NTFS ACL)を自動で変更しません。  
+  既定の保存先はユーザープロファイルの権限を継承します。  
+  `FUKAGIRI_HOME` に共有フォルダを指定する場合は、利用者側でアクセス権を制限してください。
 - 結論の妥当性や、実行結果の写し間違いは判定しません。
 - 行末の半角スペースは、句点で終わる行だけを見ます。  
   太字の閉じ記号で終わる行(`。**`)などは、どちらのモードも対象にしません。
@@ -247,12 +284,21 @@ python3 .claude/hooks/fukagiri/fukagiri.py stats
 - この確認で見つかった4件を直し、Claude Code 2.1.358 でもう一度確かめました(2026-12-25)。  
   結果は [`2026-12-25-再確認.md`](docs/reports/2026-12-25-再確認.md) にあります。
 
+Windows ネイティブの Claude Code 2.1.358 と Python 3.12.3 でも、主な動作を確かめました(2026-12-28)。  
+手順は [`quickstart.md`](specs/002-windows-support/quickstart.md) にあります。
+
+- 対話画面で `detect` と `fix` の両方を確認し、警告や `stats` に文字化けが出ないことを確かめました。
+- UTF-8 BOM 付きの設定読み込み、未実行コマンドの差し戻し、改行修正、本物の Haiku による文分割が動きました。
+- `PowerShell` ツールは `tool_input.command` で記録され、Grep・Glob との並列実行でも破損なく照合できました。
+
 ### 未確認の事項
 
+- 未確認: npm 版 Claude Code(`claude.cmd`)経由での Haiku 分割起動。  
+  Windows 実機はネイティブ版(`claude.exe`)で確認しました。
 - 未確認: 本物のモデルが、文書を書く前にスキルを呼ぶ割合。  
   測り方は [`quickstart.md`](specs/001-writing-rules-hook/quickstart.md) の確認Dにあります。
-- 未確認: 対話画面での警告の見え方。  
-  実機の確認は `claude -p` で行いました。
+- 未確認: WSL2 での対話画面における警告の見え方。  
+  WSL2 の確認は `claude -p` で行い、対話画面は Windows 実機で確認しました。
 - 未確認: macOS と、WSL2 以外の Linux の実機での動作。
 - 未確認: `detect` モードが行末の半角スペースの不足を警告する動作の、実機での確認。  
   模擬入力の自動テストでは確かめました。
@@ -265,7 +311,7 @@ python3 .claude/hooks/fukagiri/fukagiri.py stats
 python3 -m unittest discover -s tests -v
 ```
 
-仕様と計画は [`specs/001-writing-rules-hook/`](specs/001-writing-rules-hook/) にあります。  
+仕様と計画は [`specs/001-writing-rules-hook/`](specs/001-writing-rules-hook/) と [`specs/002-windows-support/`](specs/002-windows-support/) にあります。  
 GitHub Spec Kit の手順で作っています。
 
 ## このREADMEの確認方法

@@ -2,7 +2,7 @@
   "hooks": {
     "PostToolUse": [
       {
-        "matcher": "Bash|Grep|Glob|Read|Write|Edit",
+        "matcher": "Bash|PowerShell|Grep|Glob|Read|Write|Edit",
         "hooks": [
           {
             "type": "command",
@@ -15,7 +15,7 @@
     ],
     "PostToolUseFailure": [
       {
-        "matcher": "Bash|Grep|Glob|Read|Write|Edit",
+        "matcher": "Bash|PowerShell|Grep|Glob|Read|Write|Edit",
         "hooks": [
           {
             "type": "command",

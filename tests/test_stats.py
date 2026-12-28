@@ -36,10 +36,12 @@ class StatsTest(HookTestCase):
         self.write_with_record("docs/reports/secret-name.md", "秘密の本文。続き。\n")
         self.check()
         path = os.path.join(self.home, "stats.json")
-        raw = open(path, encoding="utf-8").read()
+        with open(path, encoding="utf-8") as f:
+            raw = f.read()
         self.assertNotIn("秘密", raw)
         self.assertNotIn("secret-name", raw)
-        self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
+        if os.name != "nt":
+            self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
         data = json.loads(raw)
         self.assertEqual(data["docs_checked"], 1)
 
@@ -62,3 +64,44 @@ class StatsTest(HookTestCase):
         self.assertIn("検査した文書: 1件", text)
         self.assertIn("差し戻し: 1回", text)
         self.assertIn("改行の修正: 1件", text)
+
+    def test_concurrent_multiprocess_stats_update(self):
+        from helpers import HOOK_DIR
+        from fukagiri_lib import stats
+
+        workers = 6
+        per_worker = 5
+        worker_code = (
+            "import os, sys\n"
+            "sys.path.insert(0, {!r})\n"
+            "from types import SimpleNamespace\n"
+            "from fukagiri_lib import store, stats\n"
+            "n = int(sys.argv[1])\n"
+            "st = store.Store(os.environ)\n"
+            "res = SimpleNamespace(docs_checked=1, docs_with_violations=0, blocks=0, "
+            "violations={{}}, fixes_applied={{}}, fixes_rejected={{}})\n"
+            "for _ in range(n):\n"
+            "    stats.update(st, res)\n"
+        ).format(HOOK_DIR)
+
+        procs = [
+            subprocess.Popen(
+                [sys.executable, "-c", worker_code, str(per_worker)],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                env=self.env,
+            )
+            for _ in range(workers)
+        ]
+        results = []
+        for proc in procs:
+            _, err = proc.communicate(timeout=30)
+            results.append((proc.returncode, err.decode("utf-8", errors="replace")))
+        for code, err in results:
+            self.assertEqual(code, 0, err)
+
+        st = store.Store(self.env)
+        data = stats.load(st)
+        self.assertEqual(data["docs_checked"], workers * per_worker)
+        self.assertTrue(os.path.exists(os.path.join(self.home, "stats.json.lock")))
+

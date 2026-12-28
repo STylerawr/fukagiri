@@ -11,17 +11,18 @@ class ExamplesTest(unittest.TestCase):
             return json.load(f)
 
     def test_settings_registers_three_events(self):
-        hooks = self.load("settings.json")["hooks"]
-        self.assertEqual(set(hooks), {"PostToolUse", "PostToolUseFailure", "Stop"})
-        for event, sub in (("PostToolUse", "record"), ("PostToolUseFailure", "record"), ("Stop", "check")):
-            handler = hooks[event][0]["hooks"][0]
-            self.assertEqual(handler["type"], "command")
-            self.assertEqual(handler["command"], "python3")
-            self.assertEqual(handler["args"],
-                             ["${CLAUDE_PROJECT_DIR}/.claude/hooks/fukagiri/fukagiri.py", sub])
-        for event in ("PostToolUse", "PostToolUseFailure"):
-            self.assertEqual(hooks[event][0]["matcher"], "Bash|Grep|Glob|Read|Write|Edit")
-        self.assertGreater(hooks["Stop"][0]["hooks"][0]["timeout"], 60)
+        for filename, expected_cmd in (("settings.json", "python3"), ("settings.windows.json", "python")):
+            hooks = self.load(filename)["hooks"]
+            self.assertEqual(set(hooks), {"PostToolUse", "PostToolUseFailure", "Stop"}, filename)
+            for event, sub in (("PostToolUse", "record"), ("PostToolUseFailure", "record"), ("Stop", "check")):
+                handler = hooks[event][0]["hooks"][0]
+                self.assertEqual(handler["type"], "command", filename)
+                self.assertEqual(handler["command"], expected_cmd, filename)
+                self.assertEqual(handler["args"],
+                                 ["${CLAUDE_PROJECT_DIR}/.claude/hooks/fukagiri/fukagiri.py", sub], filename)
+            for event in ("PostToolUse", "PostToolUseFailure"):
+                self.assertEqual(hooks[event][0]["matcher"], "Bash|PowerShell|Grep|Glob|Read|Write|Edit", filename)
+            self.assertGreater(hooks["Stop"][0]["hooks"][0]["timeout"], 60, filename)
 
     def test_config_example_is_valid(self):
         import sys

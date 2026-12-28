@@ -1,7 +1,7 @@
 import json
 import os
 
-from helpers import HookTestCase
+from helpers import HookTestCase, fake_claude
 
 BAD = "結論は出た。理由は二つある。\n" + "あ" * 85 + "。\n"
 
@@ -19,10 +19,7 @@ class DetectTest(HookTestCase):
 
     def test_us1_s2_no_ai_in_detect(self):
         marker = os.path.join(self.tmp, "called")
-        fake = os.path.join(self.tmp, "fake.sh")
-        with open(fake, "w") as f:
-            f.write("#!/bin/sh\ntouch '%s'\n" % marker)
-        os.chmod(fake, 0o755)
+        fake = fake_claude(self.tmp, "with open(%r, 'w') as _f:\n    _f.write('x')\n" % marker)
         self.write_with_record("docs/reports/a.md", BAD)
         self.check(extra_env={"FUKAGIRI_CLAUDE_BIN": fake})
         self.assertFalse(os.path.exists(marker))

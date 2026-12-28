@@ -51,12 +51,12 @@ class HookTestCase(unittest.TestCase):
         return path
 
     def doc_path(self, rel):
-        return os.path.join(self.project, rel)
+        return os.path.normpath(os.path.join(self.project, rel))
 
     def write_doc(self, rel, text):
         path = self.doc_path(rel)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as f:
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
         return path
 
@@ -141,10 +141,20 @@ class HookTestCase(unittest.TestCase):
 
 def fake_claude(tmp, script_body):
     """偽の claude を作る。script_body は Python のコード。標準入力にプロンプトが来る。"""
-    path = os.path.join(tmp, "fake_claude.py")
-    with open(path, "w", encoding="utf-8") as f:
-        f.write("#!" + sys.executable + "\n")
+    py_path = os.path.join(tmp, "fake_claude.py")
+    with open(py_path, "w", encoding="utf-8", newline="\n") as f:
+        if os.name != "nt":
+            f.write("#!" + sys.executable + "\n")
         f.write("import sys, os, json\n")
+        f.write("for _s in (sys.stdin, sys.stdout, sys.stderr):\n")
+        f.write("    if hasattr(_s, 'reconfigure'):\n")
+        f.write("        _s.reconfigure(encoding='utf-8', errors='replace')\n")
         f.write(script_body)
-    os.chmod(path, 0o755)
-    return path
+    if os.name == "nt":
+        cmd_path = os.path.join(tmp, "fake_claude.cmd")
+        with open(cmd_path, "w", encoding="utf-8", newline="\r\n") as f:
+            f.write("@echo off\r\n")
+            f.write('"{}" "{}" %*\r\n'.format(sys.executable, py_path))
+        return cmd_path
+    os.chmod(py_path, 0o755)
+    return py_path

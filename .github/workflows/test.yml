@@ -1,0 +1,73 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Weekly Monday 09:00 JST (00:00 UTC)
+    - cron: "0 0 * * 1"
+  workflow_dispatch:
+
+jobs:
+  unittest:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            python-version: "3.8"
+          - os: ubuntu-latest
+            python-version: "3.13"
+          - os: windows-latest
+            python-version: "3.8"
+          - os: windows-latest
+            python-version: "3.13"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Run unittest
+        run: python -m unittest discover -s tests -v
+
+      - name: Run unittest on Windows with PYTHONUTF8=0
+        if: runner.os == 'Windows'
+        env:
+          PYTHONUTF8: "0"
+        run: python -m unittest discover -s tests -v
+
+      - name: Check README formatting with fukagiri
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.13'
+        env:
+          PYTHONPATH: hook
+        run: |
+          python -c '
+          import sys
+          from fukagiri_lib.checks import check_format
+          text = open("README.md", encoding="utf-8").read()
+          violations = check_format(text, 80)
+          print("README.md violations:", len(violations))
+          for v in violations:
+              print(" ", v)
+          sys.exit(1 if violations else 0)
+          '
+
+  unittest-macos:
+    if: github.event_name != 'pull_request'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Run unittest
+        run: python -m unittest discover -s tests -v

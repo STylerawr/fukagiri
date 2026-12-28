@@ -4,18 +4,25 @@ import hashlib
 import os
 import re
 
-from . import markdown
+from . import markdown, platform_util
 
-SHELL_INFOS = ("bash", "sh", "shell", "zsh", "console")
+PS_INFOS = ("powershell", "pwsh", "ps1")
+SHELL_INFOS = ("bash", "sh", "shell", "zsh", "console") + PS_INFOS
 
 
-def normalize(cmd):
-    """行継続をつなぎ、空白をまとめる。行頭の $ も除く。"""
+def normalize(cmd, shell="bash"):
+    """行継続をつなぎ、空白をまとめる。行頭の $ / PS> も除く。"""
     if cmd is None:
         return ""
-    text = re.sub(r"\\\r?\n", " ", cmd)
+    if shell == "powershell":
+        text = re.sub(r"`\r?\n", " ", cmd)
+    else:
+        text = re.sub(r"\\\r?\n", " ", cmd)
     text = re.sub(r"\s+", " ", text).strip()
-    if text.startswith("$ "):
+    if shell == "powershell":
+        if text.startswith("PS> "):
+            text = text[4:].strip()
+    elif text.startswith("$ "):
         text = text[2:].strip()
     return text
 
@@ -24,11 +31,14 @@ def digest(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def split_segments(cmd):
+def split_segments(cmd, shell="bash"):
     """引用符と $( ) の外にある &&、||、;、改行でコマンドを分ける。パイプでは分けない。"""
     if not cmd:
         return []
-    text = re.sub(r"\\\r?\n", " ", cmd)
+    is_ps = shell == "powershell"
+    text = re.sub(r"`\r?\n", " ", cmd) if is_ps else re.sub(r"\\\r?\n", " ", cmd)
+    esc = "`" if is_ps else "\\"
+    quotes = ("'", '"') if is_ps else ("'", '"', "`")
     out = []
     buf = []
     quote = None
@@ -39,7 +49,7 @@ def split_segments(cmd):
         ch = text[i]
         if quote:
             buf.append(ch)
-            if ch == "\\" and quote == '"' and i + 1 < n:
+            if ch == esc and quote == '"' and i + 1 < n:
                 buf.append(text[i + 1])
                 i += 2
                 continue
@@ -47,12 +57,12 @@ def split_segments(cmd):
                 quote = None
             i += 1
             continue
-        if ch in ("'", '"', "`"):
+        if ch in quotes:
             quote = ch
             buf.append(ch)
             i += 1
             continue
-        if ch == "\\" and i + 1 < n:
+        if ch == esc and i + 1 < n:
             buf.append(text[i:i + 2])
             i += 2
             continue
@@ -79,36 +89,36 @@ def split_segments(cmd):
         buf.append(ch)
         i += 1
     out.append("".join(buf))
-    return [s for s in (normalize(p) for p in out) if s]
+    return [s for s in (normalize(p, shell=shell) for p in out) if s]
 
 
-def command_digests(cmd):
+def command_digests(cmd, shell="bash"):
     """実行したコマンドの全体と各部分の digest。"""
-    full = normalize(cmd)
+    full = normalize(cmd, shell=shell)
     items = []
     if full:
         items.append(digest(full))
-    for seg in split_segments(cmd):
+    for seg in split_segments(cmd, shell=shell):
         d = digest(seg)
         if d not in items:
             items.append(d)
     return items
 
 
-def _resolve(path, cwd):
-    if path in (None, ""):
-        return ""
-    path = os.path.expanduser(path)
-    if not os.path.isabs(path) and cwd:
-        path = os.path.join(cwd, path)
-    return os.path.normpath(path)
+def _resolve(path, cwd, windows=None):
+    return platform_util.normalize_path(path, cwd, windows=windows)
 
 
-def search_digest(tool, pattern, path, filt, cwd):
+def search_digest(tool, pattern, path, filt, cwd, windows=None):
     """Grep と Glob の検索条件の digest。パスは cwd を基準に絶対パスにする。"""
-    p = _resolve(path, cwd)
-    if p and cwd and os.path.normpath(cwd) == p:
-        p = ""
+    pmod = platform_util._path_mod(windows)
+    p = _resolve(path, cwd, windows=windows)
+    if p:
+        p = pmod.normcase(p)
+    if p and cwd:
+        c = pmod.normcase(_resolve(cwd, None, windows=windows))
+        if c == p:
+            p = ""
     key = "\x00".join([tool, pattern or "", p, filt or ""])
     return digest(key)
 
@@ -144,7 +154,8 @@ def _value(text):
     return text
 
 
-def _logical_lines(body):
+def _logical_lines(body, shell="bash"):
+    cont = "`" if shell == "powershell" else "\\"
     out = []
     buf = None
     start = 0
@@ -157,7 +168,7 @@ def _logical_lines(body):
             start = n
         else:
             buf = buf + "\n" + line
-        if line.rstrip().endswith("\\"):
+        if line.rstrip().endswith(cont):
             continue
         out.append((start, buf))
         buf = None
@@ -169,7 +180,7 @@ def _logical_lines(body):
 def _exec_digests(records):
     s = set()
     for r in records:
-        if r.get("tool") == "Bash":
+        if r.get("tool") in ("Bash", "PowerShell"):
             s.update(r.get("digests") or [])
     return s
 
@@ -200,11 +211,12 @@ def unverified_items(lines, records):
             in_block.update(range(b.start, b.end + 1))
             if b.info not in SHELL_INFOS:
                 continue
-            whole = normalize("\n".join(b.body))
+            shell = "powershell" if b.info in PS_INFOS else "bash"
+            whole = normalize("\n".join(b.body), shell=shell)
             if whole and digest(whole) in executed:
                 continue
-            for offset, cmd in _logical_lines(b.body):
-                norm = normalize(cmd)
+            for offset, cmd in _logical_lines(b.body, shell=shell):
+                norm = normalize(cmd, shell=shell)
                 if not norm:
                     continue
                 if digest(norm) not in executed:

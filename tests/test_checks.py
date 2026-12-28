@@ -37,6 +37,15 @@ class ChecksTest(unittest.TestCase):
         text = "- " + "あ" * 50 + "\n- " + "い" * 50 + "\n"
         self.assertEqual(self.rules(text), [])
 
+    def test_crlf_hard_break_starts_new_paragraph(self):
+        text = "あ" * 50 + "  \r\n" + "い" * 50 + "。\r\n"
+        self.assertEqual(self.rules(text), [])
+
+    def test_utf8_bom_with_frontmatter_ignored(self):
+        text = "\ufeff---\ntitle: a。b。\n---\n本文。\n"
+        self.assertEqual(self.rules(text), [])
+
+
 
 class TrailingSpacesTest(unittest.TestCase):
     def lines(self, text, **kw):

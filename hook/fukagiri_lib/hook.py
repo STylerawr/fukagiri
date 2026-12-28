@@ -5,15 +5,15 @@ import json
 import os
 import tempfile
 
-from . import checks, config, matching, redact, store
+from . import checks, config, matching, platform_util, redact, store
 
-TOOLS = ("Bash", "Grep", "Glob", "Read", "Write", "Edit")
-RESEARCH_TOOLS = ("Bash", "Grep", "Glob", "Read")
+TOOLS = ("Bash", "PowerShell", "Grep", "Glob", "Read", "Write", "Edit")
+RESEARCH_TOOLS = ("Bash", "PowerShell", "Grep", "Glob", "Read")
 WRITE_TOOLS = ("Write", "Edit")
 
 
 def _read_input(stream):
-    raw = stream.read()
+    raw = stream.read().lstrip("\ufeff")
     data = json.loads(raw)
     if not isinstance(data, dict):
         raise ValueError("hook input is not an object")
@@ -21,16 +21,14 @@ def _read_input(stream):
 
 
 def _project_dir(data, env):
-    return env.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or os.getcwd()
+    raw = env.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or os.getcwd()
+    return platform_util.from_msys_path(raw)
 
 
 def _abs(path, cwd):
     if not path:
         return None
-    path = os.path.expanduser(str(path))
-    if not os.path.isabs(path):
-        path = os.path.join(cwd or os.getcwd(), path)
-    return os.path.normpath(path)
+    return platform_util.normalize_path(path, cwd or os.getcwd())
 
 
 # --- record ---------------------------------------------------------------------
@@ -52,10 +50,11 @@ def make_exec_record(data, turn_seq):
         "cwd": cwd,
         "agent_id": data.get("agent_id"),
     }
-    if tool == "Bash":
-        cmd = ti.get("command") or ""
+    if tool in ("Bash", "PowerShell"):
+        cmd = ti.get("command") or ti.get("script") or ""
         rec["command"] = redact.redact(cmd)
-        rec["digests"] = matching.command_digests(cmd)
+        shell = "powershell" if tool == "PowerShell" else "bash"
+        rec["digests"] = matching.command_digests(cmd, shell=shell)
     elif tool in ("Grep", "Glob"):
         pattern = ti.get("pattern")
         path = ti.get("path")
@@ -100,25 +99,25 @@ class RecordInputError(Exception):
 
 
 def _under(path, base):
-    try:
-        path = os.path.realpath(path)
-        base = os.path.realpath(base)
-        return os.path.commonpath([path, base]) == base
-    except ValueError:
-        return False
+    return platform_util.is_under(path, base)
 
 
 def target_docs(records, project_dir, cfg):
     seen = []
+    seen_keys = set()
     for r in records:
         if r.get("tool") not in WRITE_TOOLS:
             continue
         path = r.get("file_path")
-        if not path or not path.endswith(".md") or path in seen:
+        if not path or not str(path).lower().endswith(".md"):
+            continue
+        key = platform_util.path_key(path)
+        if key in seen_keys:
             continue
         for d in cfg["target_dirs"]:
             if _under(path, os.path.join(project_dir, d)):
                 seen.append(path)
+                seen_keys.add(key)
                 break
     return seen
 
@@ -128,10 +127,7 @@ def is_research_turn(records):
 
 
 def _rel(path, project_dir):
-    try:
-        return os.path.relpath(path, project_dir)
-    except ValueError:
-        return path
+    return platform_util.display_relpath(path, project_dir)
 
 
 def _read_doc(path):
@@ -302,15 +298,18 @@ def _write_if_unchanged(path, expected_digest, new_text):
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(new_text.encode("utf-8"))
-        os.chmod(tmp, mode)
+        platform_util.set_posix_mode(tmp, mode)
         with open(path, "rb") as f:
             if hashlib.sha256(f.read()).hexdigest() != expected_digest:
                 os.remove(tmp)
                 return False
-        os.replace(tmp, path)
+        platform_util.atomic_replace(tmp, path)
     except Exception:
         if os.path.exists(tmp):
-            os.remove(tmp)
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
         raise
     return True
 
@@ -322,8 +321,9 @@ def _apply_fixes(path, rel, text, digest, cfg, env, result):
     msgs = []
     ts = cfg["trailing_spaces"]
     new, newline_count, space_count = fixer.fix_newlines_counted(text, ts)
-    nl = "\r\n" if "\r\n" in new else "\n"
-    lines = new.split(nl)
+    body, has_bom = platform_util.strip_bom(new)
+    nl = "\r\n" if "\r\n" in body else "\n"
+    lines = platform_util.split_lines(body)
     long_items = _long_single_lines(lines, cfg["max_chars"])
     split_count = 0
     if long_items:
@@ -338,7 +338,7 @@ def _apply_fixes(path, rel, text, digest, cfg, env, result):
             result.fixes_rejected["length"] = result.fixes_rejected.get("length", 0) + len(res.rejected)
             msgs.append("fukagiri: {} の分割{}件は、意味が変わった可能性があるため捨てました。".format(
                 rel, len(res.rejected)))
-        new = nl.join(lines)
+        new = ("\ufeff" if has_bom else "") + nl.join(lines)
     if new == text:
         return text, msgs, None
     return new, msgs, PendingFix(path, rel, digest, new, newline_count, split_count, space_count)

@@ -34,12 +34,9 @@ def main(argv):
     if env.get("FUKAGIRI_INNER"):
         return 0
     sub = argv[1] if len(argv) > 1 else ""
-    os_name = env.get("FUKAGIRI_TEST_OS_NAME") or os.name
-    if os_name == "nt":
-        # Windows ネイティブは v1 の対象外(FR-062)。何もせずに終わる。
-        return 0
     try:
-        from fukagiri_lib import hook
+        from fukagiri_lib import hook, platform_util
+        platform_util.configure_stdio()
     except Exception as e:  # 読み込みの失敗でも止めない
         if sub == "check":
             _emit({"systemMessage": "fukagiri: 内部エラーのため検査を省きました({})".format(type(e).__name__)})
